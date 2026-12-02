@@ -140,6 +140,105 @@
     if (wrap) wrap.hidden = false;
   }
 
+  /* ── the score: bot against holding bitcoin ─────────────── */
+  var scoreChart = null, scoreBot = null, scoreHold = null;
+
+  function pct(x, digits) {
+    var d = digits === undefined ? 1 : digits;
+    return (x > 0 ? '+' : x < 0 ? '\u2212' : '') + Math.abs(x).toFixed(d) + '%';
+  }
+  function setSigned(id, value, digits) {
+    var el = $(id);
+    if (!el) return;
+    el.textContent = pct(value, digits);
+    el.setAttribute('data-sign', value > 0 ? 'pos' : value < 0 ? 'neg' : 'flat');
+  }
+  // Largest fall from a running peak, as a negative percentage.
+  function deepestFall(values) {
+    var peak = -Infinity, worst = 0;
+    values.forEach(function (v) {
+      if (v > peak) peak = v;
+      if (peak > 0 && v / peak - 1 < worst) worst = v / peak - 1;
+    });
+    return worst * 100;
+  }
+  function dayOf(bar) {
+    var ms = Date.parse(String(bar).replace(' ', 'T'));
+    return isNaN(ms) ? null : Math.floor(ms / 1000);
+  }
+
+  function renderScore(history, b) {
+    var rows = (history || []).filter(function (h) {
+      return isFinite(+h.price) && isFinite(+h.equity) && dayOf(h.bar) !== null;
+    });
+    if (rows.length < 2 || !b || !b.initial_capital) return;
+
+    var start = +b.initial_capital, p0 = +rows[0].price;
+    var botPct = rows.map(function (h) { return (+h.equity / start - 1) * 100; });
+    var holdPct = rows.map(function (h) { return (+h.price / p0 - 1) * 100; });
+    var last = rows.length - 1;
+    var inMarket = rows.filter(function (h) { return +h.position !== 0; }).length;
+    var since = String(rows[0].bar).slice(0, 10);
+
+    setSigned('scBot', botPct[last], 2);
+    setSigned('scHold', holdPct[last], 2);
+    if ($('scBotNote')) $('scBotNote').textContent = 'since ' + since + ', after fees';
+    if ($('scHoldNote')) $('scHoldNote').textContent = 'same start, never selling';
+    if ($('scDd')) {
+      $('scDd').textContent = pct(deepestFall(rows.map(function (h) { return +h.equity; })));
+    }
+    if ($('scDdNote')) {
+      $('scDdNote').textContent = 'bot \u2014 holding fell '
+        + pct(deepestFall(rows.map(function (h) { return +h.price; })));
+    }
+    if ($('scDays')) $('scDays').textContent = inMarket + ' of ' + rows.length;
+
+    // the one start condition that moves every day
+    var item = $('roadEquity');
+    if (item) {
+      var eq = +rows[last].equity, met = eq > start;
+      item.setAttribute('data-state', met ? 'met' : 'open');
+      $('roadEquityTag').textContent = met ? 'met' : 'not yet';
+      $('roadEquityNote').textContent = (met
+        ? 'Now ' + GBP + nf2.format(eq) + '. '
+        : 'Now ' + GBP + nf2.format(eq) + ', ' + GBP + nf2.format(start - eq) + ' short. ')
+        + 'A comfort condition, not proof of an edge: it keeps the pilot from '
+        + 'starting at a bad moment.';
+    }
+
+    var host = $('scoreHost');
+    if (!host || !window.LightweightCharts) return;
+    if (!scoreChart) {
+      scoreChart = LightweightCharts.createChart(host, {
+        width: host.clientWidth, height: host.clientHeight,
+        layout: { background: { type: 'solid', color: '#0E141B' }, textColor: '#8FA3B5',
+                  fontFamily: "'Plex Mono', ui-monospace, monospace", fontSize: 11 },
+        grid: { vertLines: { color: '#141D26' }, horzLines: { color: '#141D26' } },
+        rightPriceScale: { borderColor: '#1B2733', scaleMargins: { top: 0.16, bottom: 0.16 } },
+        timeScale: { borderColor: '#1B2733', fixLeftEdge: true, fixRightEdge: true },
+        handleScroll: false, handleScale: false,
+        crosshair: { mode: LightweightCharts.CrosshairMode.Magnet },
+        localization: { priceFormatter: function (p) { return pct(p); } }
+      });
+      scoreHold = scoreChart.addLineSeries({ color: '#8A7BE8', lineWidth: 2,
+        priceLineVisible: false, lastValueVisible: true });
+      scoreBot = scoreChart.addLineSeries({ color: '#C18500', lineWidth: 3,
+        priceLineVisible: false, lastValueVisible: true });
+      scoreBot.createPriceLine({ price: 0, color: '#5B6E80', lineWidth: 1, lineStyle: 2,
+        axisLabelVisible: false });
+      if (window.ResizeObserver) {
+        new ResizeObserver(function () {
+          scoreChart.applyOptions({ width: host.clientWidth, height: host.clientHeight });
+          scoreChart.timeScale().fitContent();
+        }).observe(host);
+      }
+    }
+    scoreHold.setData(rows.map(function (h, i) { return { time: dayOf(h.bar), value: holdPct[i] }; }));
+    scoreBot.setData(rows.map(function (h, i) { return { time: dayOf(h.bar), value: botPct[i] }; }));
+    scoreChart.timeScale().fitContent();
+    if ($('scoreStatus')) $('scoreStatus').textContent = rows.length + ' days';
+  }
+
   /* ── decision tape ──────────────────────────────────────── */
   function renderTape(decisions) {
     var run = $('tapeRun');
@@ -166,6 +265,7 @@
         if (d.bot) renderBot(d.bot);
         renderExecution(d.archive);
         renderTape(d.decisions);
+        renderScore(d.history, d.bot);
         if (window.TP && d.trades) window.TP.setTrades(d.trades);
       })
       .catch(function () {

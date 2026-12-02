@@ -257,6 +257,10 @@ Pełny raport: `docs/PILOT_EVAL_2026-12-02.md`.
   EMA100; w historii przerwy tak głębokie trwały medianę 111 dni (n = 9), obecna 21.
 - Zdrowie: 14/14 alarmów OK, 4/4 harmonogramy ENABLED, Kraken 37 wywołań / 0 błędów.
 - Awaria demo API Binance z 17.11 trwała jeden dzień (3 błędy na 203 wywołania).
+- Strona (prośba K. 2026-12-02): nowa sekcja „Score” — bot wobec trzymania BTC (liczby i wykres
+  z `/api/state` → `history`) i cztery warunki startu pilota. ⚠️ Daty ocen i statusy P1, P2, P4
+  są wpisane w `web/index.html` → poprawiać po każdej ocenie P1–P4 (P3 liczy się samo).
+  Sprawdzone w przeglądarce na 1496 px i 500 px; 390 px nie dało się zmierzyć na tej maszynie.
 - Codex: 1 znalezisko → 1 prawdziwe (archiwum filli czytane z limitem 20; naprawione z testem), 0 odrzuconych.
 - Binance usunięty tego samego dnia (pozycja 12). Produkcja po zmianie: 2 Lambdy
   (`tradepulse-paper-kraken`, `tradepulse-site-status`), 1 harmonogram, 4 alarmy OK,

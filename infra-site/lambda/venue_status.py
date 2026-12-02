@@ -7,6 +7,7 @@ no pandas layer needed.
 What it serves:
   bot       — the one live channel: the paper book on Kraken XBT/GBP daily bars
   decisions — that channel's recent daily decisions
+  history   — every daily decision (bar, price, equity), for the score chart
   trades    — its entries and exits, for the chart markers
   archive   — the Binance demo channels, closed on 2026-12-02. Their rows stay
               in the table; the fill log of the 4h channel is served as a dated
@@ -158,6 +159,17 @@ def _decisions(table) -> list:
     return out
 
 
+def _history(table) -> list:
+    """Every daily decision of the live channel, oldest first.
+
+    The page draws the bot's equity against simply holding bitcoin from the
+    same first bar, so it needs the whole series, not the recent tail.
+    """
+    rows = _query(table, BOT_PK, "decision#", None, newest_first=False)
+    return [{"bar": d.get("bar"), "price": d.get("price"), "equity": d.get("equity"),
+             "position": d.get("position")} for d in rows]
+
+
 def _archive_fills(table) -> list:
     rows = _query(table, ARCHIVE_VENUE_PK, "fill#", None)
     out = []
@@ -204,6 +216,7 @@ def handler(event, context):
         "bot": _bot(item),
         "trades": _trades(item),
         "decisions": _decisions(table),
+        "history": _history(table),
         "archive": _archive(table),
     }
 

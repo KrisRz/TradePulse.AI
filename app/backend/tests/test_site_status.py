@@ -120,7 +120,7 @@ def test_missing_or_half_written_state_does_not_take_the_endpoint_down(monkeypat
 
         assert response["statusCode"] == 200
         body = json.loads(response["body"])
-        assert set(body) == {"bot", "trades", "decisions", "archive"}
+        assert set(body) == {"bot", "trades", "decisions", "history", "archive"}
         assert body["decisions"] == []
 
 
@@ -136,7 +136,7 @@ def test_handler_serves_the_live_channel_and_the_closed_one_separately(monkeypat
     table = FakeTable(
         {venue_status.BOT_PK: _item(FLAT),
          venue_status.ARCHIVE_VENUE_PK: _item(archived_book, venue_status.ARCHIVE_VENUE_PK)},
-        rows={1: [decision], 2: [fill]},
+        rows={1: [decision], 2: [decision], 3: [fill]},
     )
     monkeypatch.setattr(venue_status, "_table", lambda: table)
 
@@ -145,6 +145,8 @@ def test_handler_serves_the_live_channel_and_the_closed_one_separately(monkeypat
     assert body["bot"]["symbol"] == "XBTGBP"
     assert body["decisions"] == [{"bar": decision["bar"], "price": 45784, "action": "HOLD",
                                   "position": 0, "equity": 194.32}]
+    assert body["history"] == [{"bar": decision["bar"], "price": 45784, "equity": 194.32,
+                                "position": 0}]
     assert body["archive"]["closed_on"] == "2026-12-02"
     assert body["archive"]["final_equity"] == 225.48
     assert body["archive"]["closed_trades"] == 5

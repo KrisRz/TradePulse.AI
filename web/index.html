@@ -14,7 +14,7 @@
 <link rel="preload" href="fonts/archivo-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/plex-mono-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preconnect" href="https://api.kraken.com">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=20261202">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%23080B0F'/><path d='M3 20 L9 20 L12 11 L16 25 L20 16 L23 20 L29 20' fill='none' stroke='%23FFB000' stroke-width='2.5' stroke-linejoin='round' stroke-linecap='round'/></svg>">
 </head>
 <body>
@@ -39,6 +39,7 @@
 
     <nav class="rail__nav" aria-label="Sections">
       <a href="#chart">Live</a>
+      <a href="#score">Score</a>
       <a href="#execution">Execution</a>
       <a href="#stack">Stack</a>
       <a href="#loop">Loop</a>
@@ -166,6 +167,90 @@
   <div class="tape__edge tape__edge--r" aria-hidden="true"></div>
 </section>
 
+<!-- ══ SCORE ══ -->
+<section class="sec" id="score">
+  <header class="sec-head reveal">
+    <p class="eyebrow">01 — THE SCORE SO FAR</p>
+    <h2 class="sec-h sec-h--big">Against simply<br>holding bitcoin</h2>
+    <p class="sec-sub sec-sub--wide">
+      The honest benchmark for a bitcoin bot is doing nothing: buy on day one
+      and hold. Both lines below start on the same daily close with the same
+      £200. The bot's line pays its fees; the other one is the raw price.
+    </p>
+  </header>
+
+  <div class="score reveal">
+    <div class="score__box score__box--hot">
+      <span class="slip__k">The bot</span>
+      <span class="slip__v" id="scBot">—</span>
+      <span class="slip__n" id="scBotNote">since the paper book opened</span>
+    </div>
+    <div class="score__box">
+      <span class="slip__k">Holding bitcoin</span>
+      <span class="slip__v" id="scHold">—</span>
+      <span class="slip__n" id="scHoldNote">same start, never selling</span>
+    </div>
+    <div class="score__box">
+      <span class="slip__k">Deepest fall from a peak</span>
+      <span class="slip__v" id="scDd">—</span>
+      <span class="slip__n" id="scDdNote">bot, against holding</span>
+    </div>
+    <div class="score__box">
+      <span class="slip__k">Days in the market</span>
+      <span class="slip__v" id="scDays">—</span>
+      <span class="slip__n" id="scDaysNote">the rest it sat in cash</span>
+    </div>
+  </div>
+
+  <figure class="chart-frame reveal">
+    <div class="chart-frame__bar">
+      <span class="chart-frame__label">bot vs holding · % since start</span>
+      <span class="chart-frame__label chart-frame__label--r" id="scoreStatus">loading…</span>
+    </div>
+    <div id="scoreHost" class="chart-host chart-host--short" role="img"
+         aria-label="Line chart of the bot's equity against holding bitcoin, both as percent change since the paper book opened."></div>
+    <figcaption class="chart-cap">
+      <span class="key"><i class="swatch swatch--ema20"></i>bot</span>
+      <span class="key"><i class="swatch swatch--ema100"></i>holding bitcoin</span>
+      One trade is not a track record. The strategy closes fewer than two
+      trades a year, so this chart needs years, not weeks, before it proves
+      anything — which is why real money waits for the conditions below.
+    </figcaption>
+  </figure>
+
+  <div class="road reveal">
+    <h3 class="road__h">The road to real money</h3>
+    <p class="road__sub">
+      A small real-money pilot starts on the first evaluation day when all four
+      hold at once. They were written down on 30 October 2026, before the paper
+      book had a single day of data, and they are checked every 28 days.
+    </p>
+    <ol class="road__list">
+      <li class="road__item" data-state="met">
+        <span class="road__tag">met</span>
+        <div><h4>28 days of paper trading without a single function error</h4>
+        <p>Read from the function's own metrics, not from memory.</p></div>
+      </li>
+      <li class="road__item" data-state="met">
+        <span class="road__tag">met</span>
+        <div><h4>The live book reproduces the backtest exactly</h4>
+        <p>Every daily decision is replayed: same signal, same price, same book to the penny.</p></div>
+      </li>
+      <li class="road__item" id="roadEquity" data-state="wait">
+        <span class="road__tag" id="roadEquityTag">—</span>
+        <div><h4>Paper equity above its starting £200</h4>
+        <p id="roadEquityNote">A comfort condition, not proof of an edge: it keeps the pilot from starting at a bad moment.</p></div>
+      </li>
+      <li class="road__item" data-state="wait">
+        <span class="road__tag">waits</span>
+        <div><h4>A verified, funded account and a key that cannot withdraw</h4>
+        <p>The account and the key exist and were tested with real minimum-size orders. Funding waits for the first three.</p></div>
+      </li>
+    </ol>
+    <p class="road__foot">Last evaluation 2 December 2026 · next 25 December 2026.</p>
+  </div>
+</section>
+
 <!-- ══ EXECUTION ══ -->
 <section class="sec" id="execution">
   <header class="sec-head reveal">
@@ -198,10 +283,31 @@
       <strong id="gateCount">—</strong> — the execution gate needed twenty
       observed fills before this number meant anything, and the channel closed
       before it got there. So it stays an observation, and the page says so
-      rather than rounding it up into a conclusion. The measurement continues
-      where the money will be: on Kraken, the executor has passed nine of nine
-      checks with real minimum-size orders, and post-only orders measured
-      0.536% a side against the 0.80% taker fee.
+      rather than rounding it up into a conclusion.
+    </p>
+  </div>
+
+  <div class="slip reveal">
+    <div class="slip__pair">
+      <div class="slip__box">
+        <span class="slip__k">Kraken taker fee</span>
+        <span class="slip__v">0.80%</span>
+        <span class="slip__n">per side, what a market order pays</span>
+      </div>
+      <div class="slip__arrow" aria-hidden="true">→</div>
+      <div class="slip__box slip__box--hot">
+        <span class="slip__k">Measured with post-only orders</span>
+        <span class="slip__v">0.536%</span>
+        <span class="slip__n">per side, 20 real orders, 85% filled as maker</span>
+      </div>
+    </div>
+    <p class="slip__caveat">
+      <strong>The measurement moved to where the money will be.</strong> On
+      Kraken the executor passed nine of nine checks with real minimum-size
+      orders in November 2026, including an emergency stop resting on the
+      exchange. Posting a limit order first and falling back to the market
+      after fifteen minutes cut the cost of a trade by a third. The paper
+      book still charges itself the full 0.80% until the pilot confirms it.
     </p>
   </div>
 
@@ -545,7 +651,7 @@
 </footer>
 
 <script src="vendor/lightweight-charts.standalone.production.js" defer></script>
-<script src="js/chart.js" defer></script>
-<script src="js/main.js" defer></script>
+<script src="js/chart.js?v=20261202" defer></script>
+<script src="js/main.js?v=20261202" defer></script>
 </body>
 </html>
