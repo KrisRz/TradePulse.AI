@@ -257,6 +257,45 @@ Pełny raport: `docs/PILOT_EVAL_2026-12-02.md`.
 - Awaria demo API Binance z 17.11 trwała jeden dzień (3 błędy na 203 wywołania).
 - Sesja usuwania Binance z 18.11 się nie odbyła; nic w AWS nie zmienione.
 
+**Przegląd rynku i nowych metod 2026-12-02** (kwerenda w sieci; źródła otwarte, kluczowe
+sprawdzone drugi raz u źródła):
+
+- **Rynek:** BTC 50% pod szczytem z 2 lat w GBP (£92 360 → £45 784), 14% pod średnią
+  200 dni; DVOL 48 (miesiąc temu 39, szczyt 58 z 21.11), RV20 43%. Prasa: listopad
+  −23% (najgorszy miesiąc od 06.2022), rekordowy odpływ z ETF-ów spot $6,2 mld,
+  włamanie na Binance 29–30.10 (~$6,3 mld).
+- **Nowe reguły wejścia/wyjścia: nic.** Żadna praca 2025–2026 nie pokazuje reguły
+  z dowodem OOS, która przeżyje 0,5–0,8% opłaty. Replikacja czynnika CTREND
+  (arXiv 2611.01951): Sharpe 2,08 → 0,01 po poprawieniu timingu. On-chain i opcje:
+  bez wiarygodnego OOS. Złoto obok BTC: w 2022 spadało razem, DD nie spada.
+- **Korekta wcześniejszego ustalenia:** gotówka w UK MOŻE zarabiać na Krakenie —
+  tGBP (stablecoin, emitent BCP Technologies) do 2% APY, z Kraken+ do 4%
+  (support.kraken.com, aktualizacja 2026-11-10). Zwykłe GBP dalej 0%. Bez FSCS,
+  „high-risk investment”; koszt zamiany GBP↔tGBP niepotwierdzony; każda zamiana to
+  zdarzenie dla HMRC. Przy £200 to ~£3 rocznie → nie teraz; wraca przy większym kapitale.
+- **Opłaty:** bez zmian (0,40/0,80), Kraken+ nie obejmuje API/Pro, próg $2 500 obrotu
+  poza zasięgiem. Do sprawdzenia w `TradeVolume`: czy XBT/GBP ma zniżkę 0,02 pp.
+- **API Krakena:** bot już czyta opłaty z `TradeVolume` (`AssetPairs.fees` puste od
+  08.09). Stop atomowy przez `close[ordertype]` istnieje, ale tworzy osobny stop na
+  każdy częściowy fill → zostajemy przy anuluj → handel → stop.
+  `CancelAllOrdersAfter` dalej zakazany (kasuje stop).
+- **Pozycja 14 staje się tania:** Kraken publikuje oficjalne CSV OHLCVT z sumami
+  SHA-256 (`Kraken_OHLCVT_Full.zip.part00–04`, kwartalne `…2026Q3.zip`); `XBTGBP_1440.csv`
+  jest w archiwum.
+- **Walidacja:** `arch` 9.0 (SPA/StepM, bootstrap stacjonarny, licencja permisywna)
+  i `skfolio` (CombinatorialPurgedCV). Valeyre (arXiv 2504.10914): na jednym rynku
+  wariantów reguły trendowej nie da się statystycznie rozróżnić → dalsze strojenie
+  reguły nie ma sensu, dowód trzeba pulować albo testować wobec placebo.
+- **K, do sprawdzenia przed 31.12.2026:** CARF — giełdy muszą zebrać od dotychczasowych
+  klientów samocertyfikację (rezydencja podatkowa + NI/UTR). Sprawdzić w panelu Krakena,
+  czy nic nie czeka.
+
+**Kandydaci (kolejność):** #13 — 4h na Krakenie przy zmierzonym koszcie post-only
+(bez zmian, następny). Nowy, nie handlowy: **test placebo dla bramki B** — rozkład
+wyniku przy losowych datach wejść o tej samej ekspozycji (bootstrap blokowy) + SPA na
+rejestrze 12 odrzuconych; odpowiada, ile miesięcy pilota potrzeba, żeby wynik cokolwiek
+znaczył. Projekt z regułą przed liczbami.
+
 ## 📊 STAN BOTA 2026-11-15 (analiza na koniec sesji; dzień 17 papieru Kraken)
 
 Odczyt `paper_trading.gate` z DynamoDB, 2026-11-15 rano:
