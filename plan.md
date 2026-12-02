@@ -58,7 +58,7 @@
 | 9 | **Lambda pilota** (ten sam kod co paper + executor, osobny pk w DynamoDB, alarmy, dead-man, kill-switch konta 25%), wdrożona wyłączona | — | Terraform `-target`, przebieg na `validate` |
 | 10 | **Ocena P1–P4** co 28 dni: ~~2026-11-27~~ (policzona 2026-12-02: P1 PASS, P2 PASS, **P3 FAIL** £194,32 < £200 → pilot nie startuje, `docs/PILOT_EVAL_2026-12-02.md`), 2026-12-25, 2027-01-22… | — + **K** | raport oceny; gdy P1–P3 PASS → K dopłaca do ~£200 → start pilota |
 | 11 | **Pilot**: bramki A, B, C co 28 dni; eksport HMRC | — | kapitał rośnie dopiero po bramce B (najwcześniej 2027-10-29) |
-| 12 | **Wygaszenie Binance** (decyzja K. 2026-11-17, przed pozycją 9; sesja 2026-11-18 się nie odbyła, 2026-12-02 demo API znów działa → K. potwierdza, czy dalej usuwamy): kanał 4h, shadow **i bot 1d (M5)**; etapy 0–6 w [`BINANCE_REMOVAL.md`](BINANCE_REMOVAL.md) | — + **K** (zgoda na apply, klucz demo) | raport zamknięcia, 4 Lambdy i 10 alarmów usunięte, strona pokazuje Kraken, PR zmergowany |
+| 12 | ~~Wygaszenie Binance~~ ✅ **2026-12-02 usunięte**: kanał 4h, shadow i bot 1d (M5); 58 zasobów AWS, kod, SSM, sekrety GitHuba; strona pokazuje Kraken. Wykonanie i znaleziska: [`BINANCE_REMOVAL.md`](BINANCE_REMOVAL.md), raport: `docs/BINANCE_CLOSING_REPORT_2026-12-02.md`. ⬜ zostaje: **K** kasuje klucz demo w panelu Binance | — + **K** | sprawdzone poza Terraformem; PR zmergowany |
 | 13 | Provider AWS 6.x → runtime `python3.14` | — | `plan -target` bez nieoczekiwanych zmian |
 | 14 | Archiwum barów Krakena (przed ~2027-09) | — | bramka A czyta z archiwum |
 | 15 | **CARF — samocertyfikacja podatkowa na Krakenie, termin 2026-12-31** (rezydencja podatkowa + NI/UTR; giełdy muszą ją zebrać od dotychczasowych klientów). Sprawdzić w panelu Krakena, czy nic nie czeka | **K** | K. potwierdza: złożone albo nic nie czeka |
@@ -131,7 +131,7 @@ pre-rejestracją (nowy zegar albo nie — decyzja wtedy, z liczbami).
   i 2–6 korekt rocznie zamiast 0,6. DVOL gorszy od RV60 i od punktu odniesienia.
 - Rejestr: **12 zmierzonych, 12 odrzuconych.** → `docs/VOL_SIZING_RESULTS_2026-11-15.md`.
 
-**Następna: 12 — wygaszenie Binance według [`BINANCE_REMOVAL.md`](BINANCE_REMOVAL.md), po potwierdzeniu K. (2026-12-02: nic w AWS nie zmienione). Potem kandydat #13, potem 9 — Lambda pilota (wdrożona wyłączona, z post-only osobnym commitem; bez terminu, dopóki P3 nie przejdzie). Ocena P1–P4: 2026-12-25.**
+**Następna: 14 — archiwum barów Krakena z oficjalnych CSV (tanie od 2026-12-02), potem kandydat #13 (4h przy koszcie post-only) i test placebo dla bramki B, potem 9 — Lambda pilota (wdrożona wyłączona, z post-only osobnym commitem, nową paczką i domyślnymi `hmrc_export`; bez terminu, dopóki P3 nie przejdzie). Ocena P1–P4: 2026-12-25. K: pozycja 15 (CARF) do 2026-12-31 i klucz demo Binance.**
 
 **2026-11-17 — dlaczego 12 przed 9:** demo API Binance odpowiada `502` (trzy alarmy
 `tradepulse-venue-4h-errors` o 08:11, 12:11, 16:11 UTC), paper Kraken działa od
@@ -257,7 +257,11 @@ Pełny raport: `docs/PILOT_EVAL_2026-12-02.md`.
   EMA100; w historii przerwy tak głębokie trwały medianę 111 dni (n = 9), obecna 21.
 - Zdrowie: 14/14 alarmów OK, 4/4 harmonogramy ENABLED, Kraken 37 wywołań / 0 błędów.
 - Awaria demo API Binance z 17.11 trwała jeden dzień (3 błędy na 203 wywołania).
-- Sesja usuwania Binance z 18.11 się nie odbyła; nic w AWS nie zmienione.
+- Codex: 1 znalezisko → 1 prawdziwe (archiwum filli czytane z limitem 20; naprawione z testem), 0 odrzuconych.
+- Binance usunięty tego samego dnia (pozycja 12). Produkcja po zmianie: 2 Lambdy
+  (`tradepulse-paper-kraken`, `tradepulse-site-status`), 1 harmonogram, 4 alarmy OK,
+  48 zasobów Terraforma w dwóch rootach. Bloki niżej o hashach M5, blokadzie
+  `ignore_changes` i kanałach 4h/shadow to od dziś **historia**.
 
 **Przegląd rynku i nowych metod 2026-12-02** (kwerenda w sieci; źródła otwarte, kluczowe
 sprawdzone drugi raz u źródła):

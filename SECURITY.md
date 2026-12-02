@@ -13,7 +13,7 @@ treated as **compromised**. Status verified against AWS/SSM/git, not from memory
   (`access-analyzer`, `us-west-2`), and **deleted 2026-08-07**. User `Kris` now
   holds exactly one active key.
 - Note: the leaked key never belonged to a Lambda. Nothing in production uses
-  static AWS keys — the four Lambdas authenticate through their IAM roles.
+  static AWS keys — the Lambdas authenticate through their IAM roles.
 
 ### 2. Binance API key — ⬜ OPEN, but far less severe than first assessed
 - The live key sat in `app/backend/config/development.env` with
@@ -29,23 +29,20 @@ treated as **compromised**. Status verified against AWS/SSM/git, not from memory
   positions, trade history. **No funds could ever have been moved.** A privacy
   leak, not a financial one.
 - **Do:** Binance → API Management → Delete `TradePulseAI`. Hygiene, not an
-  emergency. Nothing in production depends on it — the bot reads **demo**
-  credentials from SSM (`/tradepulse/demo/{key,secret}`, created 2026-08-06), so
-  deleting the live key cannot break the running channels.
-- ⚠️ **Do not create a replacement live key yet.** Real money is gated by
-  Gate B (12–18 months out), and a key created now would sit unused. See the M6
-  blocker in `plan.md`: a key with trading permission requires an IP whitelist,
-  which Lambda's dynamic egress addresses cannot satisfy.
-- Rotating the SSM demo keys is equally safe: `shadow_handler` /
-  `venue_handler` call `ssm.get_parameters` on **every invocation** with no
-  caching, so a new value takes effect on the next scheduled run.
+  emergency. Nothing in production depends on it: since 2026-12-02 the bot has
+  no Binance channel at all (the demo credentials in SSM, `/tradepulse/demo/*`,
+  were deleted that day; the demo key itself is still to be deleted in the
+  Binance Demo Trading panel).
+- **Do not create a replacement key.** The bot left Binance (`BINANCE.md`); its
+  venue is Kraken, whose key `tradepulse-bot` has no withdrawal permission and
+  lives only in SSM (`/tradepulse/kraken/{key,secret}`, see `KRAKEN.md`).
 
 ### 3. Backend SECRET_KEY (JWT signing) — ✅ NOTHING TO ROTATE
 - The default `dev-secret-key-change-in-production` was publicly known, so any
   JWT signed with it could be forged (including admin tokens).
-- Verified 2026-08-07: **the monolith is not deployed anywhere.** Production is
-  four Lambdas (`paper-bot`, `paper-bot-status`, `shadow-bot`, `venue-4h`), none
-  of which imports `app.backend.core.config`. There is no local `.env` either —
+- Verified 2026-08-07: **the monolith is not deployed anywhere.** Production
+  was four Lambdas then and is two since 2026-12-02 (`tradepulse-paper-kraken`,
+  `tradepulse-site-status`), none of which imports `app.backend.core.config`. There is no local `.env` either —
   only `.env.example`. So no live JWT was ever signed with the weak default.
 - The app **refuses to boot in production** if `SECRET_KEY` is left at an
   insecure default (`app/backend/core/config.py::_validate_security`).
