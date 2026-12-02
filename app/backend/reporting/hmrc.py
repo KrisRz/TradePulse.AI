@@ -2,12 +2,13 @@
 
 Why this exists before it is needed
 -----------------------------------
-The bot closes about 1.7 round trips a year on the 1d channel and a dozen on the
-4h one, so the arithmetic will always be small. That is exactly why it is worth
-writing now rather than in a hurry next January: the hard part is not the volume,
-it is the *matching rules*, and getting them wrong produces a number that looks
-perfectly reasonable and is wrong. The fill log already carries everything needed
-(`fill#<bar>#<order_id>` in DynamoDB), and it is fresh in mind today.
+The bot closes about 1.7 round trips a year on a 1d channel (about a dozen on
+the former Binance 4h demo channel), so the arithmetic will always be small.
+That is exactly why it is worth writing now rather than in a hurry next January:
+the hard part is not the volume, it is the *matching rules*, and getting them
+wrong produces a number that looks perfectly reasonable and is wrong. The fill
+log already carries everything needed (`fill#<bar>#<order_id>` in DynamoDB),
+and it is fresh in mind today.
 
 The rules, in the order HMRC applies them (CG51560 / CRYPTO22200)
 -----------------------------------------------------------------
@@ -26,13 +27,15 @@ of its allowable cost, fees paid on a disposal reduce the proceeds.
 
 What this tool does NOT decide for you
 --------------------------------------
-* **Currency.** Fills are priced in the quote asset (USDT). HMRC wants sterling
-  at the rate on the day of each transaction. Pass ``--fx`` (one rate) or
+* **Currency.** Fills are priced in the quote asset (GBP on Kraken XBT/GBP,
+  USDT on the former Binance demo channel). For a non-sterling quote HMRC wants
+  sterling at the rate on the day of each transaction. Pass ``--fx`` (one rate) or
   ``--fx-csv`` (date,rate) and every money column is converted; pass neither and
   the report stays in the quote currency and says so in the header. It will not
   quietly imply that USDT figures are pounds.
-* **Fees billed in another asset.** Binance charges commission in BNB when the
-  account holds it. Paying a fee in BNB is itself a disposal of BNB, which is a
+* **Fees billed in another asset.** Binance (the former demo channel) charged
+  commission in BNB when the account held it; Kraken bills XBT/GBP fees in GBP.
+  Paying a fee in BNB is itself a disposal of BNB, which is a
   second computation this tool does not attempt. Such fees are reported in their
   own column and flagged, never silently dropped or silently converted. The
   standing recommendation stands: turn BNB fee payment OFF on a live account.
@@ -147,7 +150,8 @@ def transactions_from_fills(fills: Iterable[dict], asset: str = "BTC",
                             quote: str = "USDT") -> list:
     """Turn fill-log records into transactions, in chronological order.
 
-    Accepts the shape ``persist_execution_evidence`` writes: ``time``, ``side``,
+    Accepts the shape the durable fill log carries (``KrakenTrader.fill_record``,
+    and the records the former Binance demo channel wrote): ``time``, ``side``,
     ``qty``, ``actual_price``, ``fee_paid``, ``fee_asset``, ``order_id``.
     """
     out = []

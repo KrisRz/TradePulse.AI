@@ -9,13 +9,14 @@ before any of it ran — docs/KRAKEN_PILOT_PREREGISTRATION_2026-10-30.md and
 docs/KRAKEN_SIZING_RESULTS_2026-10-30.md. The pilot starts only when this
 channel meets P1–P4 (KRAKEN.md).
 
-How the kill switch differs from the venue channel's
-----------------------------------------------------
-The venue channel checks the switch before the bar and flattens outside the
-decision log, because a real order is at stake. Here nothing leaves the book, so
-the switch runs inside the target overlay instead: evaluated on this bar's price
-before the book reconciles, a halt simply turns the target to 0. The flatten is
-then an ordinary decision record, and Gate A's replay of the log still adds up.
+Where the kill switch runs
+--------------------------
+The former Binance 4h demo channel (archived at tag ``binance-final``) checked
+the switch before the bar and flattened outside the decision log, because a real
+order was at stake. Here nothing leaves the book, so the switch runs inside the
+target overlay instead: evaluated on this bar's price before the book
+reconciles, a halt simply turns the target to 0. The flatten is then an ordinary
+decision record, and Gate A's replay of the log still adds up.
 
     PAPER_STATE_BACKEND=dynamodb
     PAPER_STATE_TABLE=tradepulse_paper_bot   # pk = XBTGBP_1d
@@ -32,11 +33,11 @@ import os
 from typing import Optional
 
 from . import deadman, position_risk
-from .killswitch import KillSwitchState, apply_halt, evaluate, observe
+from .killswitch import KILLSWITCH_KEY, KillSwitchState, apply_halt, evaluate, observe
 from .run import build_bot
 
-#: Same keys as the venue channel, so ``run.py rearm`` works here unchanged.
-KILLSWITCH_KEY = "killswitch"
+#: Beside ``KILLSWITCH_KEY`` (killswitch.py) in ``bot.extra``; ``run.py rearm``
+#: reads the switch from the same place this handler writes it.
 POSITION_RISK_KEY = "position_risk"
 
 #: Pre-registered (docs/KRAKEN_PILOT_PREREGISTRATION_2026-10-30.md). Changing one
@@ -109,8 +110,8 @@ def run_step(bot) -> dict:
         return result
 
     if "price" in seen:
-        # Folded in AFTER the book traded, as on the venue channel: the peak and
-        # the previous-bar equity describe the book that now exists.
+        # Folded in AFTER the book traded: the peak and the previous-bar
+        # equity describe the book that now exists.
         observe(switch, bot.portfolio.equity(seen["price"]))
         bot.extra[KILLSWITCH_KEY] = switch.as_dict()
         bot._save()

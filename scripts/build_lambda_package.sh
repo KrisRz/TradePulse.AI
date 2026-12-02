@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the paper-bot Lambda zip (M2/E4).
+# Build the Kraken paper-bot Lambda zip.
 #
 # Contents: app/backend/{paper_trading,backtesting} + package __init__ chain
 # + `requests` (built for manylinux/x86_64 — Lambda's platform, not macOS).
@@ -7,35 +7,28 @@
 # boto3 from the Lambda runtime itself.
 #
 # Usage:
-#   scripts/build_lambda_package.sh            -> dist/paper_bot_lambda.zip
-#   scripts/build_lambda_package.sh --shadow   -> dist/shadow_bot_lambda.zip
-#   scripts/build_lambda_package.sh --venue-4h -> dist/venue_4h_lambda.zip
-#   scripts/build_lambda_package.sh --kraken-paper -> dist/kraken_paper_lambda.zip
+#   scripts/build_lambda_package.sh                -> dist/kraken_paper_lambda.zip
+#   scripts/build_lambda_package.sh --kraken-paper -> the same (kept so existing
+#                                                     commands and docs still work)
 #
-# Why the --shadow variant exists, when the CONTENTS are identical:
-# `aws_lambda_function.paper_bot` keys its deployment off
-# `filebase64sha256(var.lambda_zip_path)`. Rewriting that file to ship shadow
-# code would change the hash and redeploy the M5 bot mid-window — forbidden
-# while the paper window is open. A separate output path leaves the M5 zip
-# byte-for-byte where it was, so `terraform plan` shows no change to it.
+# Terraform keys the function's deployment off the hash of that zip, so a
+# rebuild is a redeploy on the next apply.
+#
+# The zips of the closed Binance channels (paper_bot_lambda.zip,
+# shadow_bot_lambda.zip, venue_4h_lambda.zip) are no longer built; their build
+# variants are in the tree at tag `binance-final`.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-BUILD="$ROOT/dist/lambda_build"
-ZIP="$ROOT/dist/paper_bot_lambda.zip"
+BUILD="$ROOT/dist/kraken_paper_build"
+ZIP="$ROOT/dist/kraken_paper_lambda.zip"
 
 case "${1:-}" in
-  --shadow)
-    BUILD="$ROOT/dist/shadow_build"
-    ZIP="$ROOT/dist/shadow_bot_lambda.zip"
+  ""|--kraken-paper)
     ;;
-  --venue-4h)
-    BUILD="$ROOT/dist/venue_4h_build"
-    ZIP="$ROOT/dist/venue_4h_lambda.zip"
-    ;;
-  --kraken-paper)
-    BUILD="$ROOT/dist/kraken_paper_build"
-    ZIP="$ROOT/dist/kraken_paper_lambda.zip"
+  *)
+    echo "usage: $0 [--kraken-paper]" >&2
+    exit 2
     ;;
 esac
 

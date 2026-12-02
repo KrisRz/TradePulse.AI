@@ -1,4 +1,10 @@
-"""M5 gate evaluation — pre-registered thresholds + DSR/MinTRL statistics.
+"""Gate evaluation — pre-registered thresholds + DSR/MinTRL statistics.
+
+The rules below were registered for the M5 paper window of the Binance 1d bot
+and later applied unchanged to the Kraken paper channel (``XBTGBP_1d``), the
+one channel that runs today and the default ``--pk``. The Binance channels
+(``BTCUSDT_1d``, ``BTCUSDT_4h``) were closed in 2026-12; to re-evaluate their
+archived records: ``git checkout binance-final``.
 
 Evaluates the live paper-trading window (decision log + trades) against the
 plan §3 gates, with the deflated-Sharpe machinery of Bailey & López de Prado
@@ -46,8 +52,9 @@ after the earliest evaluation, since it can only withhold a PASS):
 8. With a position open on the evaluation date, profit factor and fee drag
    must pass both on closed trades alone and with the open position closed at
    the last price (audit MEDIUM-5): a PASS must not depend on the date chosen.
-9. A quantity-backed book (the venue channel) books its BNB commission outside
-   equity, so its fee drag is not interpretable and that gate is not met.
+9. A quantity-backed book (one driven by venue fills, as the former Binance 4h
+   channel was) may carry commission billed outside equity (BNB), so its fee
+   drag is not interpretable and that gate is not met.
 
 GATE SPLIT (pre-registered 2026-07-28, 44 days before the earliest evaluation,
 on pre-holdout data only — see docs/ANALIZA_KALIBRACJI_2026-07-28.md):
@@ -64,10 +71,10 @@ on pre-holdout data only — see docs/ANALIZA_KALIBRACJI_2026-07-28.md):
 Usage:
     # Gate B — profitability, against prod DynamoDB (needs AWS creds; read-only)
     python -m app.backend.paper_trading.gate --source dynamodb
-    # Gate A — execution fidelity (queries Binance + CloudWatch, read-only)
+    # Gate A — execution fidelity (queries Kraken + CloudWatch, read-only)
     python -m app.backend.paper_trading.gate --source dynamodb --fidelity
-    # Gate C — cost fidelity of the 4h venue channel (durable fill/reject log)
-    python -m app.backend.paper_trading.gate --source dynamodb --cost-fidelity
+    # Gate C — cost fidelity of a channel with real fills (durable fill/reject log)
+    python -m app.backend.paper_trading.gate --source dynamodb --cost-fidelity --pk <pk>
     # either gate against a local paper_state file, no AWS
     python -m app.backend.paper_trading.gate --source local --fidelity --infra none
 """
@@ -761,8 +768,8 @@ class _RecordedFills:
     """An executor that answers with the venue's recorded fills, bar by bar.
 
     Replaying a quantity-backed book through the slippage model compares it with
-    accounting it never used: the venue channel's equity follows real fills and
-    books its BNB commission outside equity, so a modelled replay disagrees on
+    accounting it never used: a venue-driven book's equity follows real fills and
+    may carry commission billed outside equity, so a modelled replay disagrees on
     every bar by exactly that commission (audit E2E 2026-09-04, E1). Feeding the
     recorded fills back through the same ``PaperPortfolio`` asks the right
     question — does the stored book equal its own fills?
@@ -806,9 +813,9 @@ def check_accounting_parity(inputs: FidelityInputs) -> dict:
     replay diverges, the live book drifted from the accounting the gates are
     computed on.
 
-    A quantity-backed book (the venue channel) is replayed through its own
-    recorded fills instead of the slippage model; a traded bar without a fill
-    record, or a fill the book never took, is a divergence in its own right.
+    A quantity-backed book (one driven by venue fills) is replayed through its
+    own recorded fills instead of the slippage model; a traded bar without a
+    fill record, or a fill the book never took, is a divergence in its own right.
     """
     from .portfolio import PaperPortfolio
 
@@ -937,8 +944,10 @@ FIDELITY_CHECKS = [
 # GATE C — cost fidelity (pre-registered 2026-08-06,
 # docs/VENUE_4H_CHANNEL_2026-08-06.md §2)
 #
-# The 4h venue channel exists to measure what execution actually costs when a
-# strategy (not a heartbeat) drives real orders: Gate A proves the machinery is
+# Registered for the Binance 4h venue channel (closed 2026-12, archived at tag
+# ``binance-final``), which existed to measure what execution actually costs
+# when a strategy (not a heartbeat) drives real orders. The checks read only the
+# durable fill/reject log, so they apply to any channel that writes one: Gate A proves the machinery is
 # honest, Gate B whether the strategy earns, Gate C whether the COST MODEL the
 # backtest assumes matches the venue. A FAIL on C1/C2 means the backtest is too
 # optimistic and Gate B's thresholds must be recomputed at the higher cost
@@ -1423,8 +1432,8 @@ def load_infra_aws(function_name: str, dlq_queue_name: str, alarm_names: list[st
                    now: Optional[pd.Timestamp] = None) -> dict:
     """Criterion 6 evidence from CloudWatch — read-only.
 
-    Invocations are summed per scheduling period (a UTC day for the daily bot,
-    four hours for the venue channel): the scheduler fires once per period, so
+    Invocations are summed per scheduling period (a UTC day for a daily channel,
+    four hours for a 4h one): the scheduler fires once per period, so
     a period with a zero sum is a run whose decision record could never exist.
     Sub-daily periods are built from hourly datapoints, which CloudWatch keeps
     for 455 days and which do not depend on how it aligns longer buckets.
@@ -1582,13 +1591,13 @@ def _print_cost_fidelity_report(report: dict) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    p = argparse.ArgumentParser(description="Evaluate the M5 paper window gates.")
+    p = argparse.ArgumentParser(
+        description="Evaluate the paper-channel gates (default: Kraken XBTGBP_1d).")
     p.add_argument("--source", choices=["dynamodb", "local"], default="dynamodb")
     p.add_argument("--table", default=os.environ.get("PAPER_STATE_TABLE",
                                                      "tradepulse_paper_bot"))
     p.add_argument("--pk", default=None,
-                   help="partition key (default BTCUSDT_1d; BTCUSDT_4h "
-                        "with --cost-fidelity)")
+                   help=f"partition key (default {DEFAULT_PK})")
     p.add_argument("--state", default=None,
                    help="local state path (default paper_state/<pk>.json)")
     p.add_argument("--tracking-error", type=float, default=None,
@@ -1598,11 +1607,11 @@ def main(argv: list[str] | None = None) -> None:
 
     g = p.add_argument_group("Gate A — execution fidelity")
     g.add_argument("--fidelity", action="store_true",
-                   help="run Gate A (execution fidelity) instead of Gate B; "
-                        "--pk BTCUSDT_4h checks the venue channel")
+                   help="run Gate A (execution fidelity) instead of Gate B")
     g.add_argument("--infra", choices=["aws", "none"], default="aws",
                    help="criterion 6 evidence source (default: aws)")
-    g.add_argument("--symbol", default=None, help="default: the channel's (BTCUSDT)")
+    g.add_argument("--symbol", default=None,
+                   help="default: the channel's (from --pk)")
     g.add_argument("--timeframe", default=None,
                    help="default: the channel's (from --pk)")
     g.add_argument("--fast", type=int, default=20, help="live EMA fast period")
@@ -1613,23 +1622,26 @@ def main(argv: list[str] | None = None) -> None:
     g.add_argument("--dlq", default=None, help="default: the channel's scheduler DLQ")
     g.add_argument("--since", default=None,
                    help="ISO date/time from which criterion 6 (infrastructure) is "
-                        "checked (default: the M5 window for 1d, the channel's "
-                        "first run otherwise)")
+                        "checked (default: the channel's first run)")
     g.add_argument("--region", default=os.environ.get("AWS_REGION", "eu-west-2"))
 
-    c = p.add_argument_group("Gate C — cost fidelity (4h venue channel)")
+    c = p.add_argument_group("Gate C — cost fidelity (a channel with real fills)")
     c.add_argument("--cost-fidelity", action="store_true",
-                   help="run Gate C over the durable fill/reject log")
+                   help="run Gate C over the durable fill/reject log of --pk")
     args = p.parse_args(argv)
 
     if args.pk is None:
-        args.pk = "BTCUSDT_4h" if args.cost_fidelity else "BTCUSDT_1d"
+        args.pk = DEFAULT_PK
     channel = CHANNELS.get(args.pk, {})
     args.timeframe = args.timeframe or channel.get("timeframe") or "1d"
     if args.symbol is None:
-        args.symbol = channel.get("symbol", "BTCUSDT")
-    args.function = args.function or channel.get("function") or "tradepulse-paper-bot"
-    args.dlq = args.dlq or channel.get("dlq") or "tradepulse-paper-bot-scheduler-dlq"
+        # "<symbol>_<timeframe>" is how the state store builds a partition key.
+        args.symbol = channel.get("symbol") or args.pk.rsplit("_", 1)[0]
+    args.function = args.function or channel.get("function")
+    args.dlq = args.dlq or channel.get("dlq")
+    if args.fidelity and args.infra == "aws" and not (args.function and args.dlq):
+        p.error(f"--pk {args.pk} is not a registered channel: pass --function and "
+                f"--dlq, or --infra none")
     args.alarms = channel.get("alarms") or [f"{args.function}-errors",
                                             f"{args.function}-no-invocation",
                                             f"{args.function}-scheduler-dlq"]
@@ -1678,29 +1690,14 @@ def main(argv: list[str] | None = None) -> None:
         _print_report(report)
 
 
+#: The channel the CLI evaluates when no ``--pk`` is given.
+DEFAULT_PK = "XBTGBP_1d"
+
 #: Where each channel's evidence lives. Keyed by the state partition key.
+#: The Binance channels (``BTCUSDT_1d`` with the pre-registered M5 window start,
+#: ``BTCUSDT_4h``) left this table when they were closed; their entries are in
+#: the tree at tag ``binance-final``.
 CHANNELS = {
-    "BTCUSDT_1d": {
-        "timeframe": "1d",
-        "function": "tradepulse-paper-bot",
-        "dlq": "tradepulse-paper-bot-scheduler-dlq",
-        "alarms": ["tradepulse-paper-bot-errors",
-                   "tradepulse-paper-bot-no-invocation",
-                   "tradepulse-paper-bot-scheduler-dlq"],
-        "window_start": WINDOW_START,
-    },
-    "BTCUSDT_4h": {
-        "timeframe": "4h",
-        "function": "tradepulse-venue-4h",
-        "dlq": "tradepulse-venue-4h-scheduler-dlq",
-        "alarms": ["tradepulse-venue-4h-errors",
-                   "tradepulse-venue-4h-no-invocation",
-                   "tradepulse-venue-4h-dlq",
-                   "tradepulse-venue-4h-killswitch"],
-        "extra_metrics": (("TradePulse/venue-4h", "KillSwitchHalts"),),
-        # No pre-registered window: the channel is checked from its first run.
-        "window_start": None,
-    },
     # Kraken paper channel (2026-10-30, KRAKEN.md): its clock starts with its
     # first record; P1–P4 in docs/KRAKEN_PILOT_PREREGISTRATION_2026-10-30.md.
     "XBTGBP_1d": {
@@ -1714,15 +1711,16 @@ CHANNELS = {
                    "tradepulse-paper-kraken-dlq",
                    "tradepulse-paper-kraken-killswitch"],
         "extra_metrics": (("TradePulse/paper-kraken", "KillSwitchHalts"),),
+        # No pre-registered window: the channel is checked from its first run.
         "window_start": None,
     },
 }
 
 
 def channel_window_start(pk: str, equity: pd.Series) -> Optional[date]:
-    """Where B7 starts counting for ``pk``: the pre-registered M5 start for the
-    M5 channel (and for an unknown pk), the first recorded bar for a channel
-    whose clock starts with its first record."""
+    """Where B7 starts counting for ``pk``: a channel's registered start when it
+    has one, else its first recorded bar. None for an unknown pk, which
+    ``evaluate`` reads as the pre-registered M5 window start."""
     if pk not in CHANNELS:
         return None
     registered = CHANNELS[pk].get("window_start")
@@ -1733,52 +1731,26 @@ def channel_window_start(pk: str, equity: pd.Series) -> Optional[date]:
 
 
 def fetch_reference_bars(symbol: str, timeframe: str, needed: int,
-                         source: str = "binance") -> pd.DataFrame:
-    """The last ``needed`` closed bars, paging past Binance's 1000-bar limit.
+                         source: str = "kraken") -> pd.DataFrame:
+    """The last ``needed`` closed bars from the channel's own feed.
 
-    The newest page comes from the bot's own feed, so the still-open bar is
-    dropped exactly as the bot drops it. Older pages hold closed bars only.
+    They come through the bot's feed function, so the still-open bar is dropped
+    exactly as the bot drops it.
 
     Kraken keeps 720 candles and offers no paging, so a Kraken channel can be
     checked only while its lookback plus its log fit in that (about 315 days
     of a 1d channel with a 400-bar lookback). Past that the check must refuse
     rather than judge the oldest records on bars it never had (KRAKEN.md).
     """
-    import requests
+    from .feed import KRAKEN_MAX_BARS, fetch_kraken_ohlc
 
-    from .feed import _BASE, _INTERVAL, _OHLCV, KRAKEN_MAX_BARS, fetch_klines, fetch_kraken_ohlc
-
-    if source == "kraken":
-        if needed > KRAKEN_MAX_BARS - 1:
-            raise RuntimeError(
-                f"Kraken keeps {KRAKEN_MAX_BARS} candles; Gate A needs {needed} "
-                f"closed bars — archive the channel's bars before this check can run")
-        return fetch_kraken_ohlc(symbol, timeframe, limit=needed + 1)
-    if source != "binance":
+    if source != "kraken":
         raise ValueError(f"Unknown feed source {source!r}")
-
-    bars = fetch_klines(symbol, timeframe, limit=min(needed + 1, 1000))
-    pages = [bars]
-    have = len(bars)
-    while have < needed:
-        end_ms = int(pages[0].index[0].timestamp() * 1000) - 1
-        resp = requests.get(_BASE, params={"symbol": symbol,
-                                           "interval": _INTERVAL[timeframe],
-                                           "endTime": end_ms,
-                                           "limit": min(needed - have, 1000)},
-                            timeout=10.0)
-        resp.raise_for_status()
-        rows = resp.json()
-        if not rows:
-            break
-        older = pd.DataFrame([r[:6] for r in rows],
-                             columns=["open_time", *_OHLCV])
-        older.index = pd.to_datetime(older.pop("open_time"), unit="ms", utc=True)
-        older = older.astype(float)
-        older.index.name = "time"
-        pages.insert(0, older)
-        have += len(older)
-    return pd.concat(pages).sort_index()
+    if needed > KRAKEN_MAX_BARS - 1:
+        raise RuntimeError(
+            f"Kraken keeps {KRAKEN_MAX_BARS} candles; Gate A needs {needed} "
+            f"closed bars — archive the channel's bars before this check can run")
+    return fetch_kraken_ohlc(symbol, timeframe, limit=needed + 1)
 
 
 def run_fidelity(args, as_of: date) -> dict:
@@ -1810,7 +1782,7 @@ def run_fidelity(args, as_of: date) -> dict:
     # oldest record: its lookback plus the bars processed since.
     needed = args.lookback_bars + len(decisions) + 5
     bars = fetch_reference_bars(args.symbol, args.timeframe, needed,
-                                source=CHANNELS.get(args.pk, {}).get("feed", "binance"))
+                                source=CHANNELS.get(args.pk, {}).get("feed", "kraken"))
 
     infra = None
     if args.infra == "aws":

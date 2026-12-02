@@ -1,4 +1,4 @@
-"""Tests for the paper-bot Lambda package build.
+"""Tests for the Kraken paper-bot Lambda package build.
 
 The zip these rules describe is what trades. An unpinned dependency means the
 next `terraform apply` can ship a version nobody validated, so the build must be
@@ -164,3 +164,33 @@ def test_build_script_strips_layer_provided_packages() -> None:
         assert re.search(rf"rm\b.*{pkg}", script), (
             f"build script must delete bundled {pkg} — the layer provides it"
         )
+
+
+def _shell_code() -> str:
+    """The build script without its comments."""
+    return "\n".join(line for line in BUILD_SCRIPT.read_text().splitlines()
+                     if not line.lstrip().startswith("#"))
+
+
+def test_build_script_builds_the_kraken_paper_zip_by_default() -> None:
+    """Terraform reads dist/kraken_paper_lambda.zip; the flag-less build and the
+    documented ``--kraken-paper`` one must both land there."""
+    code = _shell_code()
+    assert 'ZIP="$ROOT/dist/kraken_paper_lambda.zip"' in code
+    assert code.count("ZIP=") == 1, "one output path, whatever the argument"
+    assert re.search(r'""\|--kraken-paper\)', code), (
+        "no argument and --kraken-paper must select the same build"
+    )
+
+
+def test_build_script_rejects_the_retired_variants() -> None:
+    """--shadow / --venue-4h built the closed Binance channels. Falling through
+    to the default would silently rewrite the live Kraken zip instead."""
+    code = _shell_code()
+    for retired in ("--shadow", "--venue-4h", "paper_bot_lambda.zip",
+                    "shadow_bot_lambda.zip", "venue_4h_lambda.zip"):
+        assert retired not in code, f"{retired} is still handled by the build script"
+    fallthrough = re.search(r"\*\)\s*\n(?P<body>.*?);;", code, re.S)
+    assert fallthrough and re.search(r"exit\s+[1-9]", fallthrough["body"]), (
+        "an unknown argument must fail, not build"
+    )

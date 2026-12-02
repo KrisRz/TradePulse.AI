@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Export the bot's real fills as a UK capital-gains working paper.
 
-    # everything the venue channel has ever filled, in quote currency
-    scripts/hmrc_export.py --pk BTCUSDT_4h --out disposals.csv
-
-    # one tax year, converted at a single rate (or per-day from a CSV)
-    scripts/hmrc_export.py --pk BTCUSDT_4h --from 2026-04-06 --to 2027-04-05 \
-        --fx 0.79 --out disposals_2026_27.csv
-    scripts/hmrc_export.py --pk BTCUSDT_4h --fx-csv rates.csv --out disposals.csv
-
     # a sterling pair (Kraken XBT/GBP): no conversion needed
     scripts/hmrc_export.py --pk XBTGBP_exectest --quote GBP --out disposals.csv
+
+    # one tax year
+    scripts/hmrc_export.py --pk XBTGBP_exectest --quote GBP \
+        --from 2026-04-06 --to 2027-04-05 --out disposals_2026_27.csv
+
+    # a non-sterling fill log (e.g. the records of the former Binance 4h demo
+    # channel, while they are kept): converted at one rate, or per day from a CSV
+    scripts/hmrc_export.py --pk BTCUSDT_4h --fx 0.79 --out disposals.csv
+    scripts/hmrc_export.py --pk BTCUSDT_4h --fx-csv rates.csv --out disposals.csv
 
 The matching rules live in ``app.backend.reporting.hmrc`` and are tested there;
 this file only fetches, filters and prints. It is a working paper, not a return —

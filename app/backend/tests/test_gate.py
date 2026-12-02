@@ -351,8 +351,22 @@ def test_b7_counts_from_the_channels_own_start():
     assert evaluate(inp, as_of=date(2027, 10, 29))["tightened_gates"]["B7 window_days>=365"]
 
 
-def test_m5_channel_keeps_its_preregistered_start():
+def test_a_registered_start_wins_and_an_unknown_pk_falls_back_to_m5(monkeypatch):
+    """A channel with a pre-registered window (as the M5 channel had) keeps it
+    whatever its first bar; an unknown pk gets None, which ``evaluate`` reads as
+    the pre-registered M5 start."""
+    from app.backend.paper_trading import gate
     from app.backend.paper_trading.gate import channel_window_start
     inp = _strong_year()
-    assert channel_window_start("BTCUSDT_1d", inp.equity) == WINDOW_START
+    monkeypatch.setitem(gate.CHANNELS, "REGISTERED_1d", {"window_start": WINDOW_START})
+    assert channel_window_start("REGISTERED_1d", inp.equity) == WINDOW_START
     assert channel_window_start("SOMETHING_ELSE", inp.equity) is None
+    inp.window_start = channel_window_start("SOMETHING_ELSE", inp.equity)
+    assert evaluate(inp, as_of=A_YEAR_IN)["window_start"] == str(WINDOW_START)
+
+
+def test_the_cli_evaluates_the_kraken_channel_by_default():
+    from app.backend.paper_trading import gate
+    assert gate.DEFAULT_PK == "XBTGBP_1d"
+    assert set(gate.CHANNELS) == {"XBTGBP_1d"}
+    assert gate.CHANNELS["XBTGBP_1d"]["feed"] == "kraken"

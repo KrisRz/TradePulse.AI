@@ -133,9 +133,9 @@ class PaperPortfolio:
     def set_executor(self, executor: Optional[Executor]) -> None:
         """Route fills through ``executor`` (None restores the slippage model).
 
-        This is how a real venue — Binance's demo network, later the live
-        exchange — gets substituted for simulation without the accounting
-        below knowing the difference.
+        This is how a real venue — first Binance's demo network (the former
+        4h demo channel), later the live exchange — gets substituted for
+        simulation without the accounting below knowing the difference.
         """
         self._executor = executor
 
@@ -175,8 +175,8 @@ class PaperPortfolio:
 
         Guessing a rate would be worse than showing the fee separately, which is
         why an unpriced third-asset fee still lands in ``fees_external``. Until
-        2026-09-16 every BNB fee did, so the venue channel's equity carried no
-        commission at all (audit 2026-09-04, KROK 3).
+        2026-09-16 every BNB fee did, so the former Binance venue channel's
+        equity carried no commission at all (audit 2026-09-04, KROK 3).
         """
         if fill.fees:
             billed = dict(fill.fees)

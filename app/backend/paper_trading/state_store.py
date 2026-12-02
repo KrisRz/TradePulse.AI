@@ -5,22 +5,23 @@ Selected via environment:
     PAPER_STATE_TABLE   = DynamoDB table name (default "tradepulse_paper_bot")
 
 DynamoDB layout (single on-demand table):
-    pk = "<symbol>_<timeframe>"            e.g. "BTCUSDT_1d"
+    pk = "<symbol>_<timeframe>"            e.g. "XBTGBP_1d"
     sk = "state"                           latest bot state (one item)
     sk = "decision#<bar>"                  one item per processed bar
     sk = "fill#<bar>#<order_id>"           one item per real venue fill
     sk = "reject#<recorded_at>"            one item per venue-rejected order
 
-The decision log is the raw material for the M5 gate metrics (Sharpe, max
+The decision log is the raw material for the gate metrics (Sharpe, max
 drawdown, profit factor, net P&L, fee drag, trade count) and for the
 live-vs-paper tracking-error check — every processed bar appends exactly
 one record with the decision, price, position, equity and cost model.
 
 The fill/reject log is the raw material for Gate C (cost fidelity,
-docs/VENUE_4H_CHANNEL_2026-08-06.md §2). It MUST be durable: the gate is
-decidable after >=20 fills (~10 months at ~12 round trips/year) while the
-Lambda's CloudWatch log group keeps 30 days — evidence living only in logs
-would evaporate long before the gate can be evaluated.
+docs/VENUE_4H_CHANNEL_2026-08-06.md §2) and for the HMRC export. It MUST be
+durable: the gate is decidable after >=20 fills while a Lambda's CloudWatch log
+group keeps 30 days — evidence living only in logs would evaporate long before
+the gate can be evaluated. First written by the former Binance 4h demo channel
+(archived at tag ``binance-final``); the Kraken executor writes the same log.
 """
 
 from __future__ import annotations

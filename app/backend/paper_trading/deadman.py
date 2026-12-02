@@ -64,7 +64,7 @@ def ping(url: Optional[str], failed: bool = False,
         logger.warning("dead-man ping did not get through (%s): %s", target, exc)
         return False
     # A request that came back is not a ping that counted. Until 2026-10-30 any
-    # answer was logged as "sent (ok)" — and both Binance channels pinged the
+    # answer was logged as "sent (ok)" — and both former Binance channels pinged the
     # placeholder "https://hc-ping.com/..." for two months, got HTTP 400 every
     # time, and reported success. The URL is not logged: it is a write-only secret.
     status = getattr(resp, "status_code", None)
