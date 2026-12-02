@@ -1,13 +1,16 @@
 """Read-only public status for the portfolio site.
 
-Deliberately standalone: it shares no code with `app/backend/paper_trading`,
-which is frozen for the M5 evaluation window. It only ever reads DynamoDB, so
-it cannot affect what the bots do. Pure boto3 — no pandas layer needed.
+Deliberately standalone: it shares no code with `app/backend/paper_trading`.
+It only ever reads DynamoDB, so it cannot affect what the bot does. Pure boto3,
+no pandas layer needed.
 
-Serves three bots at once, because the system genuinely has three:
-  BTCUSDT_4h         — the one that executes on the Binance demo venue
-  BTCUSDT_1d         — the paper bot, pure accounting, no venue
-  SHADOW_BTCUSDT_1d  — daily micro round-trips that measure venue behaviour
+What it serves:
+  bot       — the one live channel: the paper book on Kraken XBT/GBP daily bars
+  decisions — that channel's recent daily decisions
+  trades    — its entries and exits, for the chart markers
+  archive   — the Binance demo channels, closed on 2026-12-02. Their rows stay
+              in the table; the fill log of the 4h channel is served as a dated
+              record of what execution on a venue measured.
 
 Equity is returned as its parts (cash + qty) rather than a single number, so
 the page can mark it to the live price instead of the last bar's close.
@@ -24,11 +27,14 @@ import boto3
 from boto3.dynamodb.conditions import Key
 
 TABLE = os.environ.get("TABLE_NAME", "tradepulse_paper_bot")
-VENUE_PK = "BTCUSDT_4h"
-PAPER_PK = "BTCUSDT_1d"
-SHADOW_PK = "SHADOW_BTCUSDT_1d"
+BOT_PK = "XBTGBP_1d"
 
-# Gate C needs 20 observed fills before execution quality can be judged.
+# Closed channel, kept as a record (docs/BINANCE_CLOSING_REPORT_2026-12-02.md).
+ARCHIVE_VENUE_PK = "BTCUSDT_4h"
+ARCHIVE_CLOSED_ON = "2026-12-02"
+ARCHIVE_OPENED_ON = "2026-08-06"
+
+# The execution gate needed 20 observed fills before judging execution quality.
 GATE_REQUIRED = 20
 
 POS_LABEL = {1: "LONG", 0: "FLAT", -1: "SHORT"}
@@ -63,8 +69,7 @@ def _query(table, pk: str, prefix: str, limit: int, newest_first: bool = True) -
     return [_plain(i) for i in res.get("Items", [])]
 
 
-def _venue(table) -> dict:
-    item = _state(table, VENUE_PK)
+def _bot(item: dict) -> dict:
     st = item.get("state") or {}
     port = st.get("portfolio") or {}
     extra = st.get("extra") or {}
@@ -78,15 +83,19 @@ def _venue(table) -> dict:
         "strategy": st.get("strategy"),
         "position": side,
         "position_label": POS_LABEL.get(side, "?"),
-        # parts, so the browser can mark to the live price
+        # parts, so the browser can mark to the live price; flat means qty 0 and
+        # cash equal to the equity the last closed trade left
         "cash": port.get("cash"),
         "qty": port.get("qty"),
         "initial_capital": port.get("initial_capital"),
+        "exposure": port.get("exposure"),
+        "rebalance_band": port.get("rebalance_band"),
+        "fee_rate": port.get("fee_rate"),
         "last_price": port.get("last_price"),
         "entry_time": port.get("entry_time"),
         "entry_fill": port.get("entry_fill"),
         "closed_trades": len(port.get("trades") or []),
-        "fees_external": port.get("fees_external") or {},
+        "rebalances": len(port.get("rebalances") or []),
         "last_bar": st.get("last_bar"),
         "updated_at": item.get("updated_at"),
         "killswitch": {
@@ -103,8 +112,40 @@ def _venue(table) -> dict:
     }
 
 
-def _fills(table) -> list:
-    rows = _query(table, VENUE_PK, "fill#", 20)
+def _trades(item: dict) -> list:
+    """Entries and exits of the live channel, oldest first, for chart markers."""
+    port = (item.get("state") or {}).get("portfolio") or {}
+    out = []
+    for t in port.get("trades") or []:
+        out.append({"time": t.get("entry_time"), "side": 1, "price": t.get("entry_price")})
+        out.append({"time": t.get("exit_time"), "side": -1, "price": t.get("exit_price"),
+                    "reason": t.get("exit_reason")})
+    if int(port.get("side") or 0) and port.get("entry_time"):
+        out.append({"time": port.get("entry_time"), "side": 1, "price": port.get("entry_fill")})
+    return out
+
+
+def _decisions(table) -> list:
+    rows = _query(table, BOT_PK, "decision#", 30)
+    out = []
+    for d in rows:
+        action = d.get("action")
+        if not action:
+            label = "HOLD"
+        else:
+            label = "BUY" if (action.get("to") or 0) > (action.get("from") or 0) else "SELL"
+        out.append({
+            "bar": d.get("bar"),
+            "price": d.get("price"),
+            "action": label,
+            "position": d.get("position"),
+            "equity": d.get("equity"),
+        })
+    return out
+
+
+def _archive_fills(table) -> list:
+    rows = _query(table, ARCHIVE_VENUE_PK, "fill#", 20)
     out = []
     for f in rows:
         out.append({
@@ -124,84 +165,32 @@ def _fills(table) -> list:
     return out
 
 
-def _paper(table) -> dict:
-    """The 1d paper bot, marked to market.
-
-    ``realized`` is equity booked on *closed* trades only, so while a position
-    is open it is stale by exactly the open profit. That was invisible until
-    2026-08-22, when this bot took its first position since May and the two
-    numbers separated. Reporting ``realized`` as "equity" understated the bot
-    by 2.5% within three days of the position opening.
-
-    This bot runs the modelled path and its state predates the venue work, so
-    it carries no ``cash``/``qty`` to hand over the way :func:`_venue` does.
-    Equity is therefore marked here, with the same arithmetic the bot itself
-    uses, and the inputs are returned alongside so the page can re-mark to a
-    live price if it wants to.
-    """
-    item = _state(table, PAPER_PK)
-    st = item.get("state") or {}
-    port = st.get("portfolio") or {}
-    side = int(port.get("side") or 0)
-    realized = port.get("realized")
-    entry_equity = port.get("entry_equity")
-    entry_fill = port.get("entry_fill")
-    last_price = port.get("last_price")
-
-    equity = realized
-    if side and entry_equity and entry_fill and last_price:
-        equity = entry_equity * (1.0 + side * (last_price / entry_fill - 1.0))
-
+def _archive(table) -> dict:
+    fills = _archive_fills(table)
+    port = (_state(table, ARCHIVE_VENUE_PK).get("state") or {}).get("portfolio") or {}
     return {
-        "position": side,
-        "position_label": POS_LABEL.get(side, "?"),
-        "equity": equity,
-        "realized": realized,          # banked on closed trades, excludes the open one
-        "initial_capital": port.get("initial_capital") or 0,
-        "entry_time": port.get("entry_time"),
-        "entry_fill": entry_fill,
-        "entry_equity": entry_equity,
-        "last_price": last_price,
+        "venue": "Binance demo",
+        "symbol": "BTCUSDT",
+        "timeframe": "4h",
+        "opened_on": ARCHIVE_OPENED_ON,
+        "closed_on": ARCHIVE_CLOSED_ON,
+        "final_equity": port.get("cash"),
+        "initial_capital": port.get("initial_capital"),
         "closed_trades": len(port.get("trades") or []),
-        "last_bar": st.get("last_bar"),
-        "updated_at": item.get("updated_at"),
+        "fills": fills,
+        "gate": {"collected": len(fills), "required": GATE_REQUIRED},
     }
-
-
-def _decisions(table) -> list:
-    rows = _query(table, VENUE_PK, "decision#", 30)
-    out = []
-    for d in rows:
-        action = d.get("action")
-        if not action:
-            label = "HOLD"
-        else:
-            label = "BUY" if (action.get("to") or 0) > (action.get("from") or 0) else "SELL"
-        out.append({
-            "bar": d.get("bar"),
-            "price": d.get("price"),
-            "action": label,
-            "position": d.get("position"),
-            "equity": d.get("equity"),
-        })
-    return out
 
 
 def handler(event, context):
     table = _table()
-    shadow = _query(table, SHADOW_PK, "decision#", 30)
-    fills = _fills(table)
+    item = _state(table, BOT_PK)
 
     body = {
-        "venue": _venue(table),
-        "fills": fills,
-        "gate": {"collected": len(fills), "required": GATE_REQUIRED},
-        "paper": _paper(table),
-        "shadow": {
-            "probes": len(shadow),
-            "last_bar": shadow[0].get("bar") if shadow else None,
-        },
+        "bot": _bot(item),
+        "trades": _trades(item),
         "decisions": _decisions(table),
+        "archive": _archive(table),
     }
 
     return {

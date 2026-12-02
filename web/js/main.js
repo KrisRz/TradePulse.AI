@@ -11,7 +11,8 @@
   var nf2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   var $ = function (id) { return document.getElementById(id); };
 
-  var venue = null;   // kept so the live price can re-mark equity between polls
+  var bot = null;     // kept so the live price can re-mark equity between polls
+  var GBP = '\u00A3';
 
   /* ── helpers ────────────────────────────────────────────── */
   function relTime(iso) {
@@ -30,9 +31,9 @@
     return (x * 10000).toFixed(1) + ' bps';
   }
 
-  /* ── the executing bot ──────────────────────────────────── */
-  function renderVenue(v) {
-    venue = v;
+  /* ── the live channel: paper book on Kraken XBT/GBP ─────── */
+  function renderBot(v) {
+    bot = v;
 
     var posEl = $('mPosition');
     if (posEl) {
@@ -44,7 +45,7 @@
     // next to FLAT would read as a position that is not there.
     if ($('mEntry')) {
       $('mEntry').textContent = v.position && v.entry_fill
-        ? '$' + nf2.format(v.entry_fill) : '—';
+        ? GBP + nf2.format(v.entry_fill) : '—';
     }
     if ($('mPosNote')) {
       $('mPosNote').textContent = v.position
@@ -53,28 +54,18 @@
         : 'The bot is flat right now, so there is nothing to mark: equity is the '
           + 'cash its last closed trade left.';
     }
-    if ($('mOrder')) {
-      var id = (window.TP_LAST_ORDER || '');
-      $('mOrder').textContent = id ? '#' + id : '—';
+    if ($('mExposure')) {
+      $('mExposure').textContent = v.exposure
+        ? Math.round(v.exposure * 100) + '% of the account' : '—';
+    }
+    if ($('mTrades')) {
+      $('mTrades').textContent = (v.closed_trades === undefined || v.closed_trades === null)
+        ? '—' : String(v.closed_trades);
     }
     if ($('mKill')) {
       var halted = v.killswitch && v.killswitch.halted;
       $('mKill').textContent = halted ? 'HALTED' : 'armed';
       $('mKill').style.color = halted ? 'var(--down)' : 'var(--up)';
-    }
-    // Commission is billed in BNB, which the book records OUTSIDE equity because
-    // converting it would need a BNB price the book does not have. So the equity
-    // above is honestly a little generous, and by exactly this much. Publishing a
-    // number while hiding the reason it is slightly wrong is how a dashboard
-    // starts lying politely.
-    if ($('mFeesExt')) {
-      var ext = (v.fees_external && v.fees_external.BNB) || 0;
-      // The unit lives in the label, like every other row here. Repeating it in
-      // the value made this the only line on the card that wrapped.
-      $('mFeesExt').textContent = ext ? ext.toFixed(8) : 'none';
-      $('mFeesExt').title = ext
-        ? 'Charged by the exchange, deliberately not deducted from the equity above'
-        : '';
     }
 
     if ($('stateAge')) $('stateAge').textContent = 'updated ' + relTime(v.updated_at);
@@ -85,13 +76,13 @@
   // Equity is (cash + qty × price). Marking it to the live price rather than
   // the last close is the difference between a number and a live number.
   function markEquity(livePrice) {
-    if (!venue || !$('mEquity')) return;
-    var px = livePrice || venue.last_price;
+    if (!bot || !$('mEquity')) return;
+    var px = livePrice || bot.last_price;
     if (!px) return;
 
-    var eq = (venue.cash || 0) + (venue.qty || 0) * px;
-    var initial = venue.initial_capital || 0;
-    $('mEquity').textContent = '$' + nf2.format(eq);
+    var eq = (bot.cash || 0) + (bot.qty || 0) * px;
+    var initial = bot.initial_capital || 0;
+    $('mEquity').textContent = GBP + nf2.format(eq);
 
     var ret = initial ? (eq / initial - 1) * 100 : 0;
     $('mEquity').style.color = ret > 0 ? 'var(--up)' : ret < 0 ? 'var(--down)' : '';
@@ -99,18 +90,27 @@
 
   window.TP_MARK = markEquity;   // chart.js calls this on every price tick
 
-  /* ── execution quality ──────────────────────────────────── */
-  function renderExecution(fills, gate) {
+  /* ── execution record of the closed demo-venue channel ──── */
+  function renderExecution(archive) {
+    var fills = archive && archive.fills;
+    var gate = (archive && archive.gate) || {};
     if (!fills || !fills.length) return;
-    var f = fills[0];
-    window.TP_LAST_ORDER = f.order_id;
 
-    if ($('slipAssumed')) $('slipAssumed').textContent = bps(f.slippage_assumed || 0);
-    if ($('slipActual')) $('slipActual').textContent = bps(f.slippage_actual || 0);
+    // Medians over the whole record, not the latest fill: the channel is
+    // closed, so the honest summary is all of it.
+    function median(xs) {
+      var a = xs.slice().sort(function (x, y) { return x - y; });
+      var n = a.length;
+      return n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2;
+    }
+    var assumed = median(fills.map(function (f) { return Math.abs(f.slippage_assumed || 0); }));
+    var actual = median(fills.map(function (f) { return Math.abs(f.slippage_actual || 0); }));
 
-    if ($('slipRatio') && f.slippage_assumed) {
-      var ratio = (f.slippage_actual / f.slippage_assumed);
-      $('slipRatio').textContent = ratio.toFixed(1) + '× the assumption';
+    if ($('slipAssumed')) $('slipAssumed').textContent = bps(assumed);
+    if ($('slipActual')) $('slipActual').textContent = bps(actual);
+    if ($('slipRatio') && assumed) {
+      $('slipRatio').textContent = (actual / assumed).toFixed(1) + '× the assumption, median of '
+        + fills.length + ' fills';
     }
     if ($('gateCount')) {
       $('gateCount').textContent = gate.collected + ' of ' + gate.required + ' fills collected';
@@ -147,7 +147,7 @@
 
     var cells = decisions.slice().reverse().map(function (d) {
       var act = d.action || 'HOLD';
-      var when = String(d.bar || '').slice(0, 16);
+      var when = String(d.bar || '').slice(0, 10);   // daily bars: the date is the whole label
       var px = +d.price;
       return '<span class="tape__cell">' +
         '<span class="tape__date">' + when + '</span>' +
@@ -163,10 +163,10 @@
     fetch(STATUS_API, { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (d) {
-        renderExecution(d.fills, d.gate || {});
-        if (d.venue) renderVenue(d.venue);
+        if (d.bot) renderBot(d.bot);
+        renderExecution(d.archive);
         renderTape(d.decisions);
-        if (window.TP && d.fills) window.TP.setFills(d.fills);
+        if (window.TP && d.trades) window.TP.setTrades(d.trades);
       })
       .catch(function () {
         if ($('stateAge')) $('stateAge').textContent = 'status unreachable';

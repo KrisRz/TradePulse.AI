@@ -1,18 +1,16 @@
 /* TradePulse.AI — live chart
-   Four-hour BTCUSDT candles from Binance REST, kept current over a websocket.
-   The interval matches the bot that actually executes, so the EMA 20 / EMA 100
-   computed here are the lines it decides on and the fill markers land on the
-   exact bar the order went out. */
+   Daily XBT/GBP candles from Kraken's public REST API, kept current over its
+   public websocket. The interval and the venue match the bot's one live
+   channel, so the EMA 20 / EMA 100 computed here are the lines it decides on
+   and the markers land on the exact bar a decision changed the position. */
 (function () {
   'use strict';
 
-  var SYMBOL = 'BTCUSDT';
-  var REST = 'https://api.binance.com/api/v3/klines?symbol=' + SYMBOL + '&interval=4h&limit=400';
-  // Port 443, not 9443: the site's CSP allows `wss://stream.binance.com`, and a
-  // CSP source without a port matches only the default one. From 2026-08-08 to
-  // 2026-09-16 the :9443 URL was blocked for every visitor and the price never
-  // went live. Binance serves the same streams on both ports.
-  var WS = 'wss://stream.binance.com/stream?streams=btcusdt@kline_4h/btcusdt@ticker';
+  var REST = 'https://api.kraken.com/0/public/OHLC?pair=XBTGBP&interval=1440';
+  var WS = 'wss://ws.kraken.com/v2';
+  var WS_SYMBOL = 'BTC/GBP';
+  var BAR_SECONDS = 86400;
+  var MAX_BARS = 400;
 
   var C = {
     up: '#00A99C', down: '#F61C30',
@@ -32,6 +30,7 @@
   var chart = null, candles = null, sEma20 = null, sEma100 = null;
   var bars = [];                 // [{time, open, high, low, close}]
   var ws = null, retries = 0, closedByUs = false, lastPrice = null;
+  var pendingTrades = null;      // status can arrive before the candles do
 
   var nf = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -121,12 +120,15 @@
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.json();
       })
-      .then(function (rows) {
-        bars = rows.map(function (k) {
-          return {
-            time: Math.floor(k[0] / 1000),
-            open: +k[1], high: +k[2], low: +k[3], close: +k[4]
-          };
+      .then(function (payload) {
+        if (payload.error && payload.error.length) throw new Error(payload.error.join(', '));
+        var result = payload.result || {};
+        var key = Object.keys(result).filter(function (k) { return k !== 'last'; })[0];
+        var rows = (key && result[key]) || [];
+        if (!rows.length) throw new Error('no candles');
+        // Kraken returns up to 720 bars, oldest first, the last one still open.
+        bars = rows.slice(-MAX_BARS).map(function (k) {
+          return { time: +k[0], open: +k[1], high: +k[2], low: +k[3], close: +k[4] };
         });
         candles.setData(bars);
         redrawEmas();
@@ -137,6 +139,7 @@
         });
         setStatus(bars.length + ' bars');
         paintPrice(bars[bars.length - 1].close, null);
+        if (pendingTrades) { window.TP.setTrades(pendingTrades); pendingTrades = null; }
       });
   }
 
@@ -158,11 +161,10 @@
     }
   }
 
-  function onKline(k) {
-    var bar = {
-      time: Math.floor(k.t / 1000),
-      open: +k.o, high: +k.h, low: +k.l, close: +k.c
-    };
+  function onCandle(k) {
+    var t = Math.floor(Date.parse(k.interval_begin) / 1000);
+    if (isNaN(t)) return;
+    var bar = { time: t, open: +k.open, high: +k.high, low: +k.low, close: +k.close };
     var last = bars[bars.length - 1];
     if (last && bar.time === last.time) bars[bars.length - 1] = bar;
     else if (!last || bar.time > last.time) bars.push(bar);
@@ -178,15 +180,24 @@
     setConn('wait', 'connecting');
     try { ws = new WebSocket(WS); } catch (e) { scheduleRetry(); return; }
 
-    ws.onopen = function () { retries = 0; setConn('live', 'live'); };
+    ws.onopen = function () {
+      retries = 0;
+      setConn('live', 'live');
+      ws.send(JSON.stringify({ method: 'subscribe',
+        params: { channel: 'ticker', symbol: [WS_SYMBOL] } }));
+      ws.send(JSON.stringify({ method: 'subscribe',
+        params: { channel: 'ohlc', symbol: [WS_SYMBOL], interval: 1440, snapshot: false } }));
+    };
 
     ws.onmessage = function (ev) {
       var msg;
       try { msg = JSON.parse(ev.data); } catch (e) { return; }
-      var d = msg.data;
-      if (!d) return;
-      if (d.e === 'kline') onKline(d.k);
-      else if (d.e === '24hrTicker') paintPrice(+d.c, +d.P);
+      if (!msg.data || !msg.data.length) return;   // heartbeats, acks, status
+      if (msg.channel === 'ohlc') msg.data.forEach(onCandle);
+      else if (msg.channel === 'ticker') {
+        var t = msg.data[0];
+        if (isFinite(+t.last)) paintPrice(+t.last, t.change_pct);
+      }
     };
 
     ws.onerror = function () { try { ws.close(); } catch (e) {} };
@@ -215,19 +226,21 @@
     else if (!ws || ws.readyState > 1) { retries = 0; connect(); }
   });
 
-  /* ── markers from the bot's own fill history ────────────── */
+  /* ── markers from the bot's own entries and exits ──────── */
   function toBarTime(iso) {
     var ms = Date.parse(String(iso).replace(' ', 'T'));
     if (isNaN(ms)) return null;
-    return Math.floor(ms / 14400000) * 14400;   // snap to the 4-hour bar
+    return Math.floor(ms / (BAR_SECONDS * 1000)) * BAR_SECONDS;   // snap to the daily bar
   }
 
   window.TP = {
-    setFills: function (fills) {
-      if (!candles || !fills || !fills.length) return;
-      var marks = fills.map(function (f) {
+    setTrades: function (trades) {
+      if (!trades || !trades.length) return;
+      if (!candles || !bars.length) { pendingTrades = trades; return; }
+      var first = bars[0].time;
+      var marks = trades.map(function (f) {
         var t = toBarTime(f.time);
-        if (!t) return null;
+        if (!t || t < first) return null;
         var buy = (+f.side || 1) > 0;
         return {
           time: t,
@@ -243,9 +256,9 @@
       candles.setMarkers(marks);
 
       if (capEl) {
-        capEl.textContent = 'Marked from the venue fill log: ' + marks.length +
-          (marks.length === 1 ? ' order' : ' orders') +
-          ' the exchange actually filled, at the price it actually gave.';
+        capEl.textContent = 'Marked from the bot\u2019s own book: ' + marks.length +
+          (marks.length === 1 ? ' position change' : ' position changes') +
+          ' on the paper channel, each on the bar whose close triggered it.';
       }
     }
   };
@@ -266,7 +279,7 @@
   function boot() {
     if (!build()) { fail('The chart library did not load.'); return; }
     loadHistory().then(connect).catch(function (e) {
-      fail('Binance returned: ' + e.message);
+      fail('Kraken returned: ' + e.message);
     });
   }
 
