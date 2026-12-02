@@ -72,7 +72,7 @@ Logi Lambd mają retencję 30 dni i znikną razem z log groupami, więc odczyt n
       Demo to wirtualne pieniądze, bez skutku podatkowego.
 - [ ] `CodeSha256` trzech Lambd w dniu zamknięcia.
 
-**Zamyka:** `docs/BINANCE_CLOSING_REPORT_2026-11-18.md` w commicie.
+**Zamyka:** `docs/BINANCE_CLOSING_REPORT_2026-12-02.md` w commicie.
 
 ## Etap 2 — wyłączenie harmonogramów (odwracalne, alarmy cichną)
 

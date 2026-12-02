@@ -61,6 +61,8 @@
 | 12 | **Wygaszenie Binance** (decyzja K. 2026-11-17, przed pozycją 9; sesja 2026-11-18 się nie odbyła, 2026-12-02 demo API znów działa → K. potwierdza, czy dalej usuwamy): kanał 4h, shadow **i bot 1d (M5)**; etapy 0–6 w [`BINANCE_REMOVAL.md`](BINANCE_REMOVAL.md) | — + **K** (zgoda na apply, klucz demo) | raport zamknięcia, 4 Lambdy i 10 alarmów usunięte, strona pokazuje Kraken, PR zmergowany |
 | 13 | Provider AWS 6.x → runtime `python3.14` | — | `plan -target` bez nieoczekiwanych zmian |
 | 14 | Archiwum barów Krakena (przed ~2027-09) | — | bramka A czyta z archiwum |
+| 15 | **CARF — samocertyfikacja podatkowa na Krakenie, termin 2026-12-31** (rezydencja podatkowa + NI/UTR; giełdy muszą ją zebrać od dotychczasowych klientów). Sprawdzić w panelu Krakena, czy nic nie czeka | **K** | K. potwierdza: złożone albo nic nie czeka |
+| 16 | **tGBP — odsetki od gotówki (do 2% APY)**: decyzja K. 2026-12-02 „nie teraz”. Wrócić, gdy kapitał urośnie (po bramce B albo przy dopłacie): najpierw pomiar kosztu zamiany GBP↔tGBP, ryzyka emitenta (BCP Technologies, bez FSCS) i skutku dla HMRC | — + **K** | notatka z pomiarem i decyzja K. |
 
 Kolejność 7 i 8 może się zamienić z 9–10, jeśli P3 przejdzie wcześniej: pilot nie
 czeka na ulepszenia. Ulepszenie przyjęte po starcie papieru wchodzi osobną
