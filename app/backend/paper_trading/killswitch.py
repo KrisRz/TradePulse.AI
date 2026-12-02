@@ -3,7 +3,8 @@
 Designed 2026-07-25 (``docs/KILL_SWITCH_DESIGN_2026-07-25.md``) with the note
 "implement at M6". Built 2026-08-06 instead, for the reason that drove this whole
 track: at M6 this would be brand-new, never-fired code guarding real money. The
-4h channel already places real orders, so it can fire here first, for free.
+former Binance 4h demo channel already placed real (demo) orders, so it could
+fire there first, for free.
 
 Three triggers, thresholds fixed in code exactly as ``gate.py`` fixes its own.
 Changing one is a commit with a justification, never a runtime knob.
@@ -48,6 +49,10 @@ MAX_DRAWDOWN = 0.25
 MAX_TRACKING_ERROR = 0.10
 #: Loss within a single bar. Well outside p99 of how this strategy behaves.
 MAX_BAR_LOSS = 0.15
+
+#: Where a channel keeps this switch's state inside ``PaperBot.extra``. One name
+#: for every channel, so ``run.py rearm`` finds it whichever handler wrote it.
+KILLSWITCH_KEY = "killswitch"
 
 T1 = "T1_MAX_DD"
 T2 = "T2_TRACKING"

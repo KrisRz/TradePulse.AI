@@ -63,8 +63,10 @@ variable "domain_name" {
 
 locals {
   www_fqdn = "www.${var.domain_name}"
-  # The bot's status endpoint the page fetches from, and the market feeds.
-  connect_src = "https://bot.${var.domain_name} https://api.binance.com wss://stream.binance.com"
+  # The market feeds the page reads in the browser: Kraken's public REST API
+  # for the daily candles and its public websocket for the live price. The
+  # status endpoint is same-origin (/api/state), so it needs no entry here.
+  connect_src = "https://api.kraken.com wss://ws.kraken.com"
 }
 
 data "aws_route53_zone" "main" {

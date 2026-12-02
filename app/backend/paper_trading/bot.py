@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from ..backtesting.strategy import Strategy
-from .feed import fetch_klines, fetch_kraken_ohlc
+from .feed import fetch_kraken_ohlc
 from .portfolio import PaperPortfolio
 from .state_store import make_state_store
 
@@ -23,15 +23,16 @@ logger = logging.getLogger("paper_bot")
 
 @dataclass
 class BotConfig:
-    symbol: str = "BTCUSDT"
+    symbol: str = "XBTGBP"
     timeframe: str = "1d"
     fee_rate: float = 0.001
     slippage: float = 0.0002
     initial_capital: float = 10_000.0
     lookback_bars: int = 400
-    state_path: str = "paper_state/BTCUSDT_1d.json"
-    # Whose public candles the strategy decides on: "binance" or "kraken".
-    source: str = "binance"
+    state_path: str = "paper_state/XBTGBP_1d.json"
+    # Whose public candles the strategy decides on. "kraken" is the only feed
+    # there is; the field stays because every decision record carries it.
+    source: str = "kraken"
     # Share of equity held in the position, and the band that pulls it back
     # (docs/KRAKEN_SIZING_RESULTS_2026-10-30.md). 1.0 / None = full equity.
     exposure: float = 1.0
@@ -56,15 +57,15 @@ class PaperBot:
         self.last_bar: Optional[str] = None
         self.last_decision: Optional[dict] = None
         # Somewhere for a channel to persist state of its own beside the book,
-        # without every channel's concerns leaking into this class. The kill
-        # switch lives here for the venue-backed channel; the 1d bot never
-        # writes it and loading a state without it is a no-op.
+        # without every channel's concerns leaking into this class. The Kraken
+        # channel keeps its kill switch and position-risk state here; loading
+        # a state without it is a no-op.
         self.extra: dict = {}
         # Optional risk seam: called with (target, portfolio, price, bar_time)
         # AFTER the strategy decides and BEFORE the book reconciles, returning
-        # the target the book is allowed to trade (F7 position risk on the
-        # venue channel). None — the M5 1d path — means the strategy's word
-        # is final, exactly as before this seam existed.
+        # the target the book is allowed to trade (kill switch and F7 position
+        # risk on the Kraken channel). None means the strategy's word is
+        # final, exactly as before this seam existed.
         self.target_overlay = None
         self._load()
 
@@ -100,15 +101,11 @@ class PaperBot:
     # -- run ------------------------------------------------------------- #
     def step(self) -> dict:
         """Process the latest closed bar. Returns a status dict."""
-        if self.config.source == "kraken":
-            df = fetch_kraken_ohlc(self.config.symbol, self.config.timeframe,
-                                   limit=self.config.lookback_bars)
-        elif self.config.source == "binance":
-            df = fetch_klines(self.config.symbol, self.config.timeframe,
-                              limit=self.config.lookback_bars)
-        else:
+        if self.config.source != "kraken":
             raise ValueError(f"Unknown feed source {self.config.source!r}")
-        # Binance returns `limit` klines including the still-open one we drop.
+        df = fetch_kraken_ohlc(self.config.symbol, self.config.timeframe,
+                               limit=self.config.lookback_bars)
+        # The feed counts `limit` including the still-open bar it drops.
         # A shorter response means truncated history: the EMAs would differ
         # from the backtest and the zeroed warmup could force-flatten a live
         # position — refuse loudly so the run is retried/alarmed instead.
@@ -175,10 +172,9 @@ class PaperBot:
         # own word too so signal parity (criterion 2) can still be judged.
         if target != strategy_target:
             record["strategy_target"] = strategy_target
-        # Only channels that differ from the original say so, so the records
-        # of the Binance channels stay exactly what they always were.
-        if self.config.source != "binance":
-            record["source"] = self.config.source
+        # Which feed the bar came from. The archived Binance channels (tag
+        # ``binance-final``) wrote no such field; every record since carries it.
+        record["source"] = self.config.source
         if self.portfolio.exposure < 1.0:
             record["exposure"] = self.portfolio.exposure
             record["rebalances_count"] = len(self.portfolio.rebalances)

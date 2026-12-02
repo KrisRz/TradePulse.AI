@@ -4,21 +4,24 @@
 > z niego korzysta, co postanowiliśmy. Nowa decyzja albo zmiana stanu = nowy wpis
 > w „Decyzje” i poprawka mapy w tym samym commicie.
 >
-> Stan na **2026-11-14**. Para do Krakena: [`BINANCE.md`](BINANCE.md).
+> Stan na **2026-12-02**. Para do Krakena: [`BINANCE.md`](BINANCE.md) (Binance
+> wygaszony 2026-12-02; Kraken jest jedyną giełdą i jedynym kanałem bota).
 
 ## W skrócie
 
 **Kraken to giełda bota, także na prawdziwe pieniądze.** Kolejność:
-1. **Paper na cenach Krakena** (XBT/GBP 1d, £200 wirtualne). Zegar rusza w dniu
-   deployu.
-2. **Pilot** (£200 prawdziwe), gdy paper spełni P1–P4.
+1. **Paper na cenach Krakena** (XBT/GBP 1d, £200 wirtualne). Zegar ruszył
+   2026-10-30.
+2. **Pilot** (£200 prawdziwe), gdy paper spełni P1–P4. Ocena 2026-12-02: P1 PASS,
+   P2 PASS, **P3 FAIL** (£194,32 < £200) → pilot nie startuje; następna ocena
+   2026-12-25 (`docs/PILOT_EVAL_2026-12-02.md`).
 3. **Zwiększanie kapitału** wyłącznie po bramce B.
 
 ## Konta
 
 | Konto | Stan | Kto | Pieniądze | Klucze API |
 |---|---|---|---|---|
-| **Kraken live** (kraken.com) | **otwarte i zweryfikowane 2026-10-30**: paszport, rezydencja podatkowa UK z TIN, oświadczenie „not a US person”, profil FCA „Restricted Investor”, test wiedzy o ryzyku 8/8. Panel pokazuje rynek BTC/GBP. Obowiązuje 24 h „cooling off” przed pierwszym zakupem krypto (wymóg UK). | user | **£9,51 / 0 BTC** (2026-11-15, po teście executora i pomiarze post-only; wpłata testowa £10). Pilot: ~£200 przelewem Faster Payments z banku w UK (darmowy, min. £1) | brak. Pilot: **jeden** klucz, saldo + zlecenia, **bez wypłat**, do SSM (ścieżka do ustalenia) |
+| **Kraken live** (kraken.com) | **otwarte i zweryfikowane 2026-10-30**: paszport, rezydencja podatkowa UK z TIN, oświadczenie „not a US person”, profil FCA „Restricted Investor”, test wiedzy o ryzyku 8/8. Panel pokazuje rynek BTC/GBP. Obowiązuje 24 h „cooling off” przed pierwszym zakupem krypto (wymóg UK). | user | **£9,51 / 0 BTC** (2026-11-15, po teście executora i pomiarze post-only; wpłata testowa £10). Pilot: ~£200 przelewem Faster Payments z banku w UK (darmowy, min. £1) | **jeden** klucz `tradepulse-bot` od 2026-11-14: saldo + zlecenia, **bez wypłat**, w SSM `/tradepulse/kraken/{key,secret}` |
 | Sandbox spot | **nie istnieje** | — | — | — |
 
 Paper **nie potrzebuje konta**: ceny Krakena są publiczne. Konto i klucz są
@@ -50,9 +53,14 @@ potrzebne dopiero do pilota (warunek P4).
 
 ## Co w AWS korzysta z Krakena
 
+Od 2026-12-02 to cała produkcja bota: 2 Lambdy (`tradepulse-paper-kraken`
+i `tradepulse-site-status` dla strony), 1 harmonogram, 4 alarmy, 48 zasobów
+Terraforma w dwóch rootach. Kanały Binance usunięte
+(`docs/BINANCE_CLOSING_REPORT_2026-12-02.md`).
+
 | Zasób | Stan |
 |---|---|
-| Lambda `tradepulse-paper-kraken` (XBT/GBP 1d, paper £200) | ✅ **działa od 2026-10-30** (Terraform `-target`, 17 zasobów). Handler `kraken_paper_handler.handler`, `CodeSha256` `gDrD0yUv…Y4oGqDo=` (deploy 2026-10-30 16:02 UTC z ponowieniami i DLQ; sprawdzone w AWS 2026-11-14) |
+| Lambda `tradepulse-paper-kraken` (XBT/GBP 1d, paper £200) | ✅ **działa od 2026-10-30** (Terraform `-target`, 17 zasobów). Handler `kraken_paper_handler.handler`, `CodeSha256` `gDrD0yUv…Y4oGqDo=` (deploy 2026-10-30 16:02 UTC z ponowieniami i DLQ; sprawdzone w AWS 2026-11-14). Usunięcie kodu Binance 2026-12-02 nie było wdrażane na tę Lambdę; nowa paczka pójdzie z Lambdą pilota |
 | Harmonogram `tradepulse-paper-kraken-daily` | ✅ `cron(10 0 * * ? *)`: 00:10 UTC (00:10 GMT, 01:10 BST) |
 | Alarmy | ✅ `-errors`, `-no-invocation`, `-dlq`, `-killswitch` (metric filter `KILL SWITCH:` → `TradePulse/paper-kraken/KillSwitchHalts`) |
 | DynamoDB `tradepulse_paper_bot`, pk `XBTGBP_1d` | ✅ pierwsza decyzja: bar 2026-10-29, LONG po £58 128,8, equity £199,18 |
@@ -79,6 +87,7 @@ potrzebne dopiero do pilota (warunek P4).
 | 2026-11-14 | **Post-only 0,40%** z przejściem na taker po terminie jako osobny kandydat po executorze | Jedyny znaleziony mechanizm obniżki kosztu o połowę | jw. |
 | 2026-11-14 | Zasady executora R1–R13, stop awaryjny **20%** na giełdzie, test T0–T8 z wpłatą **£20** i budżetem straty £3 | Stop 20% zadziałałby przed F7 raz na 15 transakcji 2017–2026 (12%: 4 razy) | `docs/KRAKEN_EXECUTOR_PREREGISTRATION_2026-11-14.md` |
 | 2026-11-15 | **Post-only przyjęty** dla wejść, korekt i wyjść na sygnał (termin 15 min, potem market); wyjścia wymuszone zawsze market | Pomiar 20 prawdziwych zleceń: maker 85%, 0,536% na stronę vs 0,80%, 4/4 kryteria | `docs/POSTONLY_RESULTS_2026-11-15.md` |
+| 2026-12-02 | **Kanały Binance usunięte**; Kraken jedynym kanałem, strona pokazuje paper Kraken | Decyzja z 2026-11-17 (awaria demo API Binance), potwierdzona 2026-12-02; bot 1d na Binance nie różnił się od papieru Kraken w żadnym z 34 wspólnych dni | `docs/BINANCE_CLOSING_REPORT_2026-12-02.md` |
 
 ## Do zrobienia (po kolei)
 
@@ -88,4 +97,5 @@ potrzebne dopiero do pilota (warunek P4).
 - [x] User: konto Kraken + KYC (2026-10-30). Wpłata i klucz dopiero przed pilotem (P4).
 - [x] Executor Krakena + test T0–T8 minimalnymi prawdziwymi zleceniami (2026-11-14, PASS 9/9).
 - [x] Kandydat post-only: PRZYJĘTY 2026-11-15 (wpięcie w Lambdę pilota przy pozycji 9).
-- [ ] Ocena P1–P4 **najwcześniej 2026-11-27** (28 dni od startu zegara) → pilot.
+- [ ] Ocena P1–P4 co 28 dni → pilot. **2026-12-02** (ocena z 2026-11-27, policzona z opóźnieniem): P1 PASS, P2 PASS, **P3 FAIL** (equity paper £194,32 < £200), P4 częściowo → pilot nie startuje (`docs/PILOT_EVAL_2026-12-02.md`). Następna: **2026-12-25**.
+- [ ] Lambda pilota (plan, pozycja 9): kod papieru + executor z post-only, wdrożona wyłączona.

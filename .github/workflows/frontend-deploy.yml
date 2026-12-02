@@ -74,7 +74,7 @@ jobs:
           
           if [ -z "$BUCKET" ]; then
             echo "❌ Frontend infrastructure not found!"
-            echo "⚠️  Run 'infra-deploy.yml' first to create S3/CloudFront"
+            echo "⚠️  The infra/ stack that created S3/CloudFront is retired (see the header of this file)"
             exit 1
           fi
 

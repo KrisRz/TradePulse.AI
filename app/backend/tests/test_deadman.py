@@ -18,11 +18,14 @@ metric, so the firing of the kill switch is otherwise invisible from outside.
 
 from __future__ import annotations
 
+import numpy as np
+import pandas as pd
 import pytest
 
-from app.backend.paper_trading import deadman, shadow_handler, venue_handler
-from app.backend.paper_trading.portfolio import PaperPortfolio
-from test_execution_safety import BotStub, VenueStub
+from app.backend.paper_trading import bot as bot_module
+from app.backend.paper_trading import deadman
+from app.backend.paper_trading import kraken_paper_handler as kph
+from app.backend.tests.test_paper_bot import MemoryStore
 
 
 class Recorder:
@@ -90,7 +93,8 @@ class Answering:
 
 
 def test_a_rejected_ping_is_not_reported_as_sent(caplog):
-    """2026-10-30: two channels pinged a placeholder URL for two months.
+    """2026-10-30: the two Binance channels of the time had pinged a
+    placeholder URL for two months.
 
     healthchecks.io answered HTTP 400 every time and the bot logged "sent (ok)".
     """
@@ -116,13 +120,13 @@ def test_the_ping_is_bounded_in_time():
 class FakeSSM:
     def __init__(self, available):
         self.available = available
-        self.asked = None
+        self.asked = []
 
-    def get_parameters(self, Names=None, WithDecryption=None):
-        self.asked = list(Names)
-        return {"Parameters": [{"Name": n, "Value": self.available[n]}
-                               for n in Names if n in self.available],
-                "InvalidParameters": [n for n in Names if n not in self.available]}
+    def get_parameter(self, Name=None, WithDecryption=None):
+        self.asked.append((Name, WithDecryption))
+        if Name not in self.available:
+            raise KeyError(f"ParameterNotFound: {Name}")
+        return {"Parameter": {"Name": Name, "Value": self.available[Name]}}
 
 
 @pytest.fixture
@@ -139,91 +143,95 @@ def patched_boto(monkeypatch):
     return holder
 
 
-def test_credentials_load_without_any_healthcheck_configured(patched_boto):
-    patched_boto["ssm"] = FakeSSM({"/p/key": "k", "/p/secret": "s"})
-    out = shadow_handler.load_credentials_from_ssm("/p")
+def test_the_channel_runs_without_any_healthcheck_configured(patched_boto):
+    ssm = FakeSSM({})
+    patched_boto["ssm"] = ssm
 
-    assert out["BINANCE_API_KEY"] == "k"
-    assert "HEALTHCHECK_URL" not in out
+    assert kph._healthcheck_url("") is None
+    assert ssm.asked == []                   # nothing configured, nothing asked
 
 
-def test_a_missing_healthcheck_parameter_is_not_an_error(patched_boto):
+def test_a_missing_healthcheck_parameter_is_not_an_error(patched_boto, caplog):
     """Configuration that does not exist must not stop the bot from trading."""
-    ssm = FakeSSM({"/p/key": "k", "/p/secret": "s"})
+    ssm = FakeSSM({})
     patched_boto["ssm"] = ssm
-    out = shadow_handler.load_credentials_from_ssm("/p", "/hc/venue")
 
-    assert out["BINANCE_API_KEY"] == "k"
-    assert "HEALTHCHECK_URL" not in out
-    assert "/hc/venue" in ssm.asked          # asked for, in the same call
+    with caplog.at_level("WARNING"):
+        assert kph._healthcheck_url("/hc/paper-kraken") is None
+    assert ssm.asked == [("/hc/paper-kraken", True)]
+    assert "dead-man URL unavailable" in caplog.text
 
 
-def test_the_healthcheck_url_is_read_in_the_same_call(patched_boto):
-    ssm = FakeSSM({"/p/key": "k", "/p/secret": "s", "/hc/venue": "https://hc/x"})
+def test_the_healthcheck_url_is_read_decrypted_from_its_parameter(patched_boto):
+    ssm = FakeSSM({"/hc/paper-kraken": "https://hc/x"})
     patched_boto["ssm"] = ssm
-    out = shadow_handler.load_credentials_from_ssm("/p", "/hc/venue")
 
-    assert out["HEALTHCHECK_URL"] == "https://hc/x"
-    assert len(ssm.asked) == 3               # one request, not two
-
-
-def test_missing_credentials_still_raise(patched_boto):
-    patched_boto["ssm"] = FakeSSM({"/p/key": "k"})
-    with pytest.raises(RuntimeError, match="secret"):
-        shadow_handler.load_credentials_from_ssm("/p")
+    assert kph._healthcheck_url("/hc/paper-kraken") == "https://hc/x"
+    assert ssm.asked == [("/hc/paper-kraken", True)]
 
 
 # ------------------------------------------------------------- in the handler --
-def _run(monkeypatch, bot, venue, pings):
-    monkeypatch.setenv("TRADING_TIMEFRAME", "4h")
+LOOKBACK = 400      # BotConfig's default, which the channel runs on
+
+
+def _bars(n: int) -> pd.DataFrame:
+    """A steadily rising market: the strategy is long once it has its history."""
+    close = np.linspace(100.0, 200.0, n)
+    idx = pd.date_range("2025-01-01", periods=n, freq="1D", tz="UTC")
+    return pd.DataFrame({"open": close, "high": close * 1.002, "low": close * 0.998,
+                         "close": close, "volume": 1.0}, index=idx)
+
+
+def _run(monkeypatch, store, bars, pings):
+    """Drive ``kraken_paper_handler.handler`` as the Lambda would."""
     monkeypatch.setenv("PAPER_CAPITAL", "200")
-    monkeypatch.setattr(venue_handler, "load_credentials_from_ssm",
-                        lambda prefix, hc="": {"BINANCE_API_KEY": "k",
-                                               "BINANCE_API_SECRET": "s",
-                                               "HEALTHCHECK_URL": "https://hc/x"})
-    monkeypatch.setattr(venue_handler, "BinanceDemoExecutor", lambda **kw: venue)
-    monkeypatch.setattr(venue_handler, "build_bot", lambda **kw: bot)
-    monkeypatch.setattr(venue_handler.deadman, "ping",
+    monkeypatch.setenv("HEALTHCHECK_PARAM", "/hc/paper-kraken")
+    monkeypatch.setattr(bot_module, "make_state_store", lambda *a, **k: store)
+    feed = bars if callable(bars) else (lambda *a, **k: bars.iloc[-(LOOKBACK - 1):].copy())
+    monkeypatch.setattr(bot_module, "fetch_kraken_ohlc", feed)
+    monkeypatch.setattr(kph, "_healthcheck_url", lambda param: "https://hc/x")
+    monkeypatch.setattr(kph.deadman, "ping",
                         lambda url, failed=False, **kw: pings.append((url, failed)))
-    return venue_handler.handler({}, None)
+    return kph.handler({}, None)
 
 
 def test_a_completed_run_reports_itself_alive(monkeypatch):
     pings = []
-    bot = BotStub(PaperPortfolio(initial_capital=200.0), last_bar="bar-1",
-                  extra={"venue": {"last_order_id": 100}})
-    bot.step = lambda: {"status": "held", "bar": "bar-1"}
-    _run(monkeypatch, bot, VenueStub(), pings)
+    result = _run(monkeypatch, MemoryStore(), _bars(LOOKBACK), pings)
 
+    assert result["status"] in ("traded", "held")
     assert pings == [("https://hc/x", False)]
 
 
 def test_a_halt_reports_a_failure_not_a_heartbeat(monkeypatch):
     """Get this backwards and a halted bot looks healthy to the outside world."""
+    store, bars = MemoryStore(), _bars(LOOKBACK + 1)
+    _run(monkeypatch, store, bars.iloc[:-1], [])
+    # A peak far above the £200 book trips T1 on the next bar.
+    store.state["extra"]["killswitch"].update(start_equity=1000.0, peak_equity=1000.0)
+
     pings = []
-    book = PaperPortfolio(initial_capital=200.0)
-    bot = BotStub(book, last_bar="bar-1", extra={
-        "venue": {"last_order_id": 100},
-        "killswitch": {"start_equity": 1000.0, "peak_equity": 1000.0},
-    })
-    bot.step = lambda: pytest.fail("a halted channel must not step")
-    result = _run(monkeypatch, bot, VenueStub(), pings)
+    result = _run(monkeypatch, store, bars, pings)
 
     assert result["status"] == "HALTED"
+    assert pings == [("https://hc/x", True)]
+
+    # ... and it keeps saying so on every run until a person re-arms it, even
+    # one that finds no new bar to process.
+    pings.clear()
+    again = _run(monkeypatch, store, bars, pings)
+    assert again["status"] == "skipped"
     assert pings == [("https://hc/x", True)]
 
 
 def test_a_run_that_never_finished_reports_nothing(monkeypatch):
     """Silence is the signal. A run that dies must NOT have pinged on the way in."""
     pings = []
-    book = PaperPortfolio(initial_capital=200.0)
-    bot = BotStub(book, last_bar="bar-1", extra={"venue": {"last_order_id": 100}})
 
-    def explode():
+    def explode(*a, **k):
         raise RuntimeError("feed is down")
 
-    bot.step = explode
-    with pytest.raises(RuntimeError):
-        _run(monkeypatch, bot, VenueStub(), pings)
+    with pytest.raises(RuntimeError, match="feed is down"):
+        _run(monkeypatch, MemoryStore(), explode, pings)
 
     assert pings == []

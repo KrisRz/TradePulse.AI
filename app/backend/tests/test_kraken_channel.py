@@ -90,8 +90,6 @@ def _market() -> pd.DataFrame:
 
 def _run_days(monkeypatch, store, df, start: int, end: int, lookback: int = 120):
     monkeypatch.setattr(bot_module, "make_state_store", lambda *a, **k: store)
-    monkeypatch.setattr(bot_module, "fetch_klines",
-                        lambda *a, **k: pytest.fail("the Kraken channel read Binance"))
     results = []
     for day in range(start, end):
         visible = df.iloc[:day]

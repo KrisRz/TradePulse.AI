@@ -172,11 +172,11 @@ def test_bot_records_both_targets_when_the_overlay_overrides(monkeypatch, tmp_pa
     idx = pd.date_range("2026-08-01", periods=10, freq="4h", tz="UTC")
     df = pd.DataFrame({"open": 64_000.0, "high": 64_100.0, "low": 63_900.0,
                        "close": 64_000.0, "volume": 1.0}, index=idx)
-    monkeypatch.setattr("app.backend.paper_trading.bot.fetch_klines",
+    monkeypatch.setattr("app.backend.paper_trading.bot.fetch_kraken_ohlc",
                         lambda *a, **k: df)
 
     bot = PaperBot(FlatLongStrategy(),
-                   BotConfig(symbol="BTCUSDT", timeframe="4h", lookback_bars=5,
+                   BotConfig(symbol="XBTGBP", timeframe="4h", lookback_bars=5,
                              initial_capital=200.0,
                              state_path=str(tmp_path / "s.json")))
     bot.target_overlay = lambda target, portfolio, price, time: 0
@@ -189,7 +189,7 @@ def test_bot_records_both_targets_when_the_overlay_overrides(monkeypatch, tmp_pa
 
 
 def test_bot_without_overlay_is_byte_identical_to_before(monkeypatch, tmp_path):
-    """The M5 1d path never sets the overlay — the seam must be invisible."""
+    """A bot that never sets the overlay — the seam must be invisible."""
     import pandas as pd
 
     from app.backend.paper_trading.bot import BotConfig, PaperBot
@@ -203,7 +203,7 @@ def test_bot_without_overlay_is_byte_identical_to_before(monkeypatch, tmp_path):
     idx = pd.date_range("2026-08-01", periods=10, freq="1D", tz="UTC")
     df = pd.DataFrame({"open": 64_000.0, "high": 64_100.0, "low": 63_900.0,
                        "close": 64_000.0, "volume": 1.0}, index=idx)
-    monkeypatch.setattr("app.backend.paper_trading.bot.fetch_klines",
+    monkeypatch.setattr("app.backend.paper_trading.bot.fetch_kraken_ohlc",
                         lambda *a, **k: df)
 
     bot = PaperBot(FlatLongStrategy(),

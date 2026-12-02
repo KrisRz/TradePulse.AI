@@ -529,26 +529,33 @@ def test_the_four_hour_channel_is_checked_period_by_period(monkeypatch):
     assert all(c["Period"] == 3600 for c in cw.calls if c["MetricName"] == "Invocations")
 
 
-def test_reference_bars_page_past_the_exchange_limit(monkeypatch):
-    import requests
-
+def test_reference_bars_come_from_the_channels_own_feed(monkeypatch):
     from app.backend.paper_trading import feed
 
-    newest = make_bars(n=1000, start="2026-01-01")
-    monkeypatch.setattr(feed, "fetch_klines", lambda *a, **k: newest.iloc[:-1])
+    seen = {}
 
-    class Resp:
-        def raise_for_status(self):
-            pass
+    def fake_feed(symbol, timeframe, limit):
+        seen.update(symbol=symbol, timeframe=timeframe, limit=limit)
+        return make_bars(n=limit - 1, start="2026-01-01")
 
-        def json(self):
-            idx = pd.date_range(end=newest.index[0] - pd.Timedelta(days=1),
-                                periods=300, freq="D", tz="UTC")
-            return [[int(t.timestamp() * 1000), "1", "2", "0.5", "1.5", "10"]
-                    for t in idx]
+    monkeypatch.setattr(feed, "fetch_kraken_ohlc", fake_feed)
+    bars = fetch_reference_bars("XBTGBP", "1d", 500)
+    # One more than needed is asked for: the feed drops the still-open bar.
+    assert seen == {"symbol": "XBTGBP", "timeframe": "1d", "limit": 501}
+    assert len(bars) == 500
 
-    monkeypatch.setattr(requests, "get", lambda *a, **k: Resp())
-    bars = fetch_reference_bars("BTCUSDT", "1d", 1_200)
-    assert len(bars) == 999 + 300
-    assert bars.index.is_monotonic_increasing and bars.index.is_unique
-    assert list(bars.columns) == ["open", "high", "low", "close", "volume"]
+
+def test_reference_bars_refuse_what_kraken_no_longer_keeps(monkeypatch):
+    """Kraken serves 720 candles and no paging: judging older records on bars the
+    check never had would be worse than not judging them."""
+    from app.backend.paper_trading import feed
+
+    monkeypatch.setattr(feed, "fetch_kraken_ohlc",
+                        lambda *a, **k: pytest.fail("must refuse before asking"))
+    with pytest.raises(RuntimeError, match="Kraken keeps 720 candles"):
+        fetch_reference_bars("XBTGBP", "1d", feed.KRAKEN_MAX_BARS)
+
+
+def test_reference_bars_refuse_an_unknown_feed():
+    with pytest.raises(ValueError, match="Unknown feed source"):
+        fetch_reference_bars("BTCUSDT", "1d", 100, source="binance")

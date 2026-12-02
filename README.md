@@ -1,34 +1,45 @@
 # TradePulse.AI
 
-> An autonomous Bitcoin trading system that runs itself on AWS, sends its own
-> orders to an exchange, and writes down what came back. Every proposed
-> improvement is pre-registered, measured out-of-sample, and usually rejected.
+> An autonomous Bitcoin trading system that runs itself on AWS, decides once a
+> day, and writes down what it did. Its order path has been exercised against a
+> real exchange before any capital depends on it. Every proposed improvement is
+> pre-registered, measured out-of-sample, and usually rejected.
 
 **Live:** [tradepulseai.co.uk](https://tradepulseai.co.uk) — the public page,
-reading the bots' real state · [bot.tradepulseai.co.uk](https://bot.tradepulseai.co.uk)
-— the plain status endpoint.
+reading the bot's real state from `/api/state`.
 
-**Status:** paper/demo only. No real capital has ever been at risk. The system
-is serving a pre-registered evaluation window (M5) that opened **2026-07-16**;
-gates are evaluated from **2026-09-10** and the live strategy is frozen until
-then.
+**Status:** paper only. One channel runs: a paper book on Kraken's XBT/GBP
+daily candles, started **2026-10-30**. The only real money that has touched an
+exchange is a test deposit of about £10, used for minimum-size orders that
+proved the Kraken executor (2026-11-14/15). A real-money pilot of about £200
+starts only when the paper channel meets a start condition written down in
+advance (P1–P4, `docs/KRAKEN_PILOT_PREREGISTRATION_2026-10-30.md`). Last
+evaluated **2026-12-02**: P1 pass, P2 pass, P3 fail — the paper book stands at
+£194.32 against the £200 it started with — so no pilot; next evaluation
+**2026-12-25** (`docs/PILOT_EVAL_2026-12-02.md`).
+
+The Binance channels this project ran from July 2026 (a daily paper bot, a 4h
+bot on the Binance demo venue and a daily probe) were closed and removed on
+**2026-12-02**. Their final numbers are in
+`docs/BINANCE_CLOSING_REPORT_2026-12-02.md`; their code is at git tag
+`binance-final`.
 
 ---
 
 ## What is actually running
 
-Three bots on AWS Lambda, each answering a different question. Splitting them is
-the point: when their numbers disagree, the difference is execution cost, and it
-is measured rather than argued about.
+Two functions on AWS Lambda: one bot and one read-only status endpoint.
 
-| Bot | Schedule | Question it answers |
+| Function | Schedule | What it does |
 |---|---|---|
-| `tradepulse-venue-4h` | every 4h | *Does it survive a real exchange?* Sends live orders to the Binance **demo** venue, keeps a durable fill log, runs a killswitch and position-risk limits. |
-| `tradepulse-paper-bot` | daily 00:10 UTC | *Is the strategy right?* Pure simulation, touches no exchange. This is the channel M5 measures — **do not touch it**. |
-| `tradepulse-shadow-bot` | daily 00:25 UTC | *Has the execution path rotted?* A token round-trip on the demo venue every day, so the plumbing is exercised even when the strategy is flat. |
+| `tradepulse-paper-kraken` | daily 00:10 UTC | The bot that is meant to trade real money on Kraken, run first on paper. Decides on Kraken's public XBT/GBP daily candles and keeps a virtual book of £200: half the account in BTC when long, pulled back to half when the share leaves a 0.15 band, charged Kraken's 0.80% taker fee. Position-risk limits and an account kill switch at 25% drawdown sit in front of the book. Sends no orders and holds no keys. |
+| `tradepulse-site-status` | on request | Read-only state for the public page, served at `tradepulseai.co.uk/api/state`. |
 
-Plus two read-only status endpoints (`-status` for the paper bot,
-`tradepulse-site-status` for the public page).
+Built and tested, but **not deployed**: the Kraken executor (`kraken_api.py`,
+`kraken_executor.py`). It passed 9 of 9 pre-registered checks with real
+minimum-size orders on 2026-11-14, and post-only orders were accepted on
+2026-11-15 after measuring 0.536% a side against the 0.80% taker fee. It gets
+its own Lambda with the pilot.
 
 The strategy itself is deliberately boring: **EMA 20 against EMA 100,
 long-only**. Fast above slow means hold; fast below means stand aside.
@@ -37,15 +48,15 @@ long-only**. Fast above slow means hold; fast below means stand aside.
 
 ```mermaid
 flowchart LR
-    EB[EventBridge<br/>3 schedules] --> L[Lambda bots]
-    B[Binance<br/>public data] --> L
-    L -->|orders| V[Binance demo venue]
-    V -->|fills| L
-    L --> D[(DynamoDB<br/>single table<br/>append-only fills)]
-    L --> CW[CloudWatch<br/>10 alarms → SNS]
+    EB[EventBridge<br/>1 daily schedule] --> L[Lambda paper bot]
+    K[Kraken<br/>public candles] --> L
+    L --> D[(DynamoDB<br/>single table<br/>decision log)]
+    L --> CW[CloudWatch<br/>4 alarms → SNS]
+    L -->|heartbeat| HC[Dead-man check<br/>outside AWS]
     D --> ST[Lambda status]
     ST --> CF[CloudFront] --> W[tradepulseai.co.uk]
     L -. same signal + cost code .- BT[Backtest engine]
+    X[Kraken executor<br/>tested, not deployed] -. arrives with the pilot .- L
 ```
 
 **One rule above all: the signal and cost model are shared between backtest and
@@ -54,20 +65,23 @@ bot cannot silently drift from what was validated. A `--fidelity` gate asserts
 this against production on every check.
 
 No servers, no containers, no scheduler to babysit. Everything is Terraform
-across two independent roots.
+across two independent roots: 48 resources, 2 Lambdas, 4 alarms.
 
 ## The public site
 
 `web/` is a dependency-light static page (vanilla JS + TradingView
 lightweight-charts, self-hosted fonts, no framework) on S3 + CloudFront. It
-streams 4h candles from Binance, overlays the bot's own EMAs, and marks the bars
-where orders were actually filled — read live from `/api/state`.
+shows daily XBT/GBP candles from Kraken's public API with the live price over
+Kraken's websocket, overlays the bot's own EMAs, and marks the bars where the
+paper book entered and exited — read live from `/api/state`. The Binance 4h
+demo channel appears only as a closed, dated record: its 10 fills, 2026-08-06
+to 2026-10-22.
 
 Deploy with `./scripts/deploy_site.sh` **from the repo root**.
 
 ## The validated edge — honest version
 
-Walk-forward, out-of-sample, BTCUSDT, realistic costs:
+Walk-forward, out-of-sample, BTCUSDT daily history, realistic costs:
 
 | Config | Result |
 |---|---|
@@ -93,31 +107,46 @@ A solid, honest foundation. Not a money printer.
 A backtest assumes a fill price; a venue gives you one. The system measures the
 gap on every fill instead of trusting the assumption.
 
-**First measured result: assumed slippage 2.0 bps, actual 4.4 bps — 2.2× the
-assumption.** That is one observation; the execution gate (Gate C) needs twenty
-before the number means anything, and it is collecting.
+That was first done on the Binance demo venue, by a 4h channel that ran from
+2026-08-06 to 2026-12-02. **Its first fill: assumed slippage 2.0 bps, actual
+4.4 bps — 2.2× the assumption.** That was one observation; the execution gate
+(Gate C) needed twenty fills before the number meant anything, and the channel
+closed at 10 of 20, so the gate was never decided
+(`docs/BINANCE_CLOSING_REPORT_2026-12-02.md`).
+
+The measurement continues where the money will be. On Kraken there is no spot
+sandbox, so the executor was tested with real minimum-size orders: 9 of 9
+checks passed (`docs/KRAKEN_EXECUTOR_RESULTS_2026-11-14.md`), and post-only
+orders cost 0.536% a side against the 0.80% taker fee
+(`docs/POSTONLY_RESULTS_2026-11-15.md`).
 
 Supporting machinery, all in `app/backend/paper_trading/`:
 
-- `execution.py` + `binance_demo.py` — order placement against the demo venue
+- `execution.py` — the seam where an intent to trade becomes a fill
+- `kraken_api.py` + `kraken_executor.py` — signing, order placement, an
+  emergency stop resting on the exchange, and start-of-run reconciliation
+  against the account (not deployed yet)
 - durable **append-only fill log** in DynamoDB: order id, requested vs filled
   quantity, assumed vs actual price, fee actually charged
-- `killswitch.py` — tracks peak equity, halts on an unexplained drawdown
+- `killswitch.py` — tracks peak equity, halts at 25% drawdown from the peak or
+  a 15% loss in one bar, and never re-arms itself
 - `position_risk.py` — per-trade stop and daily loss limit, thresholds
   pre-registered from measurement rather than chosen to look good
 - **idempotent order path** — the client order id is derived from the decision,
   not the moment of sending, and the venue is asked for that id *before* anything
-  is sent (Binance accepts a reused id once the earlier order has filled, so the
-  exchange is not the guard); an unanswered submit is resolved by asking rather
-  than resending; and a run that finds one of its own fills missing from the
-  book stops instead of deciding on a fiction
+  is sent. The lesson was learned on the Binance demo venue, which accepts a
+  reused id once the earlier order has filled, so the exchange is not the
+  guard. The Kraken executor is built the same way: the id is a hash of the
+  channel, the kind of order and the decision; a write whose answer is unclear
+  is looked up by that id, never resent; and a run that dies half-way is
+  finished by the next one instead of being repeated
 - `deadman.py` — a heartbeat to a service outside AWS, because every other alarm
   here lives in the account it is watching and cannot report that account's own
   disappearance
 
 ## What was tested and rejected
 
-Ten upgrades, each with real literature behind it, each pre-registered and
+Twelve upgrades, each with real literature behind it, each pre-registered and
 each rejected out-of-sample. Keeping the list is cheaper than relearning it.
 
 | Candidate | Why it died |
@@ -128,13 +157,17 @@ each rejected out-of-sample. Keeping the list is cheaper than relearning it.
 | Mean reversion ×4 | Sharpe 0.29–0.57 on daily vs ~1.0 for plain EMA; catastrophic on 1h |
 | 4-hour timeframe | More bars, not more independent information — no faster proof |
 | Short leg | Loses money net of costs |
-| Maker-only orders | Worth nothing at this size and cadence |
+| Maker-only orders | Worth nothing on Binance at this size and cadence. On Kraken, where the taker fee is 0.80%, the question was measured again with real orders and post-only was accepted |
 | Meta-labeler | Zero discrimination (ρ = −0.01); 0 of 128 events actually attenuated — the "filter" was a flat 1.3× leverage in disguise |
 | Trailing stop | The first candidate whose *premise* held — winners do peak ~40 pp above where they exit — and it fell anyway: the two horizons share one usable band value where three were required, and the apparent gain rests on a single trade |
 | Hysteresis band (4h) | Short-lived trades really are 40% of the losses, yet no band width beat the plain cross in more than 1 of 4 layouts at the 0.1% fee: fewer whipsaws, paid for with later entries and exits |
+| Same rule on a coin basket | The drawdown got deeper, not shallower: −78.8% on eight coins and −59.2% on six, against −49.7% for BTC alone, and deeper in every half of both universes |
+| Volatility-scaled sizing with a band | 0 of 4 variants beat half the account with a 0.15 band: none made the drawdown shallower, and each rebalanced 3–10 times as often at 0.80% a trade |
 
-Write-ups are in `docs/`. The strategy running today is the one from day one —
-not stubbornness, just the only candidate that has not yet failed a test.
+Write-ups are in `docs/`. The signal running today is the one from day one —
+not stubbornness, just the only candidate that has not yet failed a test. What
+did change is how much of the account it holds: half, with a rebalance band,
+measured and accepted on 2026-10-30 (`docs/KRAKEN_SIZING_RESULTS_2026-10-30.md`).
 
 ## On the ML "brain"
 
@@ -154,15 +187,15 @@ labelled events, or genuinely new features.
 
 ```
 app/backend/
-  paper_trading/    the live system: bots, venue execution, fill log,
-                    killswitch, position risk, gates, status endpoints
+  paper_trading/    the live system: the Kraken paper bot, the Kraken
+                    executor, fill log, killswitch, position risk, gates
   backtesting/      indicators, strategies, event-driven engine (next-bar-open,
                     fees + slippage), metrics, walk-forward
   core/quarantine.py  the guard that keeps the retired ML engines off
 scripts/research/   pre-registered studies; every rejection above has one
 docs/               the write-ups those studies produced
-infra-serverless/   Terraform: bots, DynamoDB, alarms, DNS       (M5 — frozen)
-infra-site/         Terraform: S3 + CloudFront + status API      (safe to change)
+infra-serverless/   Terraform: paper bot, DynamoDB, alarms, DNS zone
+infra-site/         Terraform: S3 + CloudFront + status API
 web/                the public site
 ```
 
@@ -170,8 +203,8 @@ Two directories are **legacy and not part of the live system**: `infra/`
 (an older App Runner stack) and `app/frontend/` (an Astro app from the
 pre-serverless era). They are kept for reference only.
 
-`infra-site/` is a separate Terraform root **on purpose**: during the M5 window
-an `apply` there physically cannot plan a change against the frozen bot Lambdas.
+`infra-site/` is a separate Terraform root **on purpose**: an `apply` there
+physically cannot plan a change against the bot.
 
 ## Quickstart
 
@@ -186,13 +219,17 @@ python -m app.backend.backtesting.integrity 'data/ml/historical/*.csv' --strict
 python -m app.backend.backtesting.run --data data/ml/historical/BTCUSDT_1d.csv --timeframe 1d
 python -m app.backend.backtesting.walkforward --data 'data/ml/historical/*.csv' --timeframe 1d
 
-# Run the paper bot once (this is what the Lambda does on a schedule)
+# Run the bare strategy once on a local state file (Kraken XBT/GBP, 1d).
+# The deployed Lambda adds the kill switch and position risk on top, and is
+# the only thing that steps the live book: `step` refuses the DynamoDB backend.
 python -m app.backend.paper_trading.run step
 
-# Check the live gates against production
+# Check the gates against production (default channel: XBTGBP_1d)
 python -m app.backend.paper_trading.gate --source dynamodb              # Gate B
 python -m app.backend.paper_trading.gate --source dynamodb --fidelity   # Gate A: backtest == live
-python -m app.backend.paper_trading.gate --source dynamodb --cost-fidelity  # Gate C: execution cost
+# Gate C (execution cost) needs real fills; the only fill log so far is the
+# closed Binance 4h channel's, kept as a record:
+python -m app.backend.paper_trading.gate --source dynamodb --cost-fidelity --pk BTCUSDT_4h
 ```
 
 ## Tests
@@ -206,7 +243,9 @@ pytest app/backend/tests/test_backtesting.py \
 match the backtest engine to 1e-6. That is the proof that backtest = live. If it
 fails, stop — it is the most important test in the repo.
 
-Five GitHub Actions workflows run tests and secret scanning on every push.
+Four GitHub Actions workflows: `tests.yml` and `security-scan.yml` run the
+tests and secret scanning on pushes and pull requests; the other two are
+manual-only deploys of the legacy stack.
 
 ## Cost
 
@@ -217,7 +256,8 @@ the design looks the way it does.
 
 ## Security
 
-Real credentials are never committed; the live keys live in SSM. See
+Real credentials are never committed; the Kraken key lives in SSM, without
+withdrawal permission. See
 [`SECURITY.md`](SECURITY.md) for the rotation checklist and current posture.
 Historical data stays out of git (regenerate it); training code is tracked.
 `gitleaks` runs in CI over the whole PR range.
@@ -233,6 +273,17 @@ Historical data stays out of git (regenerate it); training code is tracked.
       state writes, an alarm on the killswitch firing, a dead-man switch, and a
       runbook (`docs/RUNBOOK.md`)
 - [x] Public site on `tradepulseai.co.uk`
-- [ ] **M5 gates** — evaluated from 2026-09-10. Gate B has ~1% power over 8 weeks, so `INCONCLUSIVE_EXTEND` is the expected verdict; the real horizon is 12–18 months
-- [ ] **Gate C** — 20 observed fills before execution quality can be judged
-- [ ] Real money, small, only if the gates say so
+- [x] Kraken chosen as the venue; paper channel on Kraken XBT/GBP daily bars
+      running since 2026-10-30
+- [x] Kraken executor tested with real minimum-size orders (2026-11-14, 9/9);
+      post-only orders accepted (2026-11-15)
+- [x] Binance channels closed and removed (2026-12-02). Final read: the daily
+      paper bot −4.20% against buy & hold −8.03% over 140 days; the 4h demo
+      channel +12.74% against −7.58%, 5 round trips. Gate B on the daily
+      channel ended `INCONCLUSIVE_EXTEND`; Gate C stopped at 10 of 20 fills
+- [ ] Pilot Lambda: the paper bot's code plus the executor, deployed disabled
+- [ ] **Pilot start condition P1–P4** — evaluated every 28 days. 2026-12-02:
+      P1 and P2 pass, P3 fails (paper equity £194.32 < £200); next 2026-12-25
+- [ ] **Gate B** on the Kraken channel — the horizon is 12–18 months; it alone
+      decides whether capital grows beyond the pilot
+- [ ] **Gate C** — 20 observed fills on Kraken before execution quality can be judged

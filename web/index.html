@@ -7,15 +7,14 @@
 <meta name="description" content="An autonomous BTC trading bot running on AWS serverless since July 2026. Live decisions, real architecture, and every rejected upgrade on the record.">
 <meta name="theme-color" content="#080B0F">
 <meta property="og:title" content="TradePulse.AI — trading on evidence, not on vibes">
-<meta property="og:description" content="Autonomous EMA-crossover bot on AWS serverless. Live position on a demo venue, measured execution slippage, and every rejected upgrade on the record.">
+<meta property="og:description" content="Autonomous EMA-crossover bot on AWS serverless. Live paper book on Kraken XBT/GBP, an executor tested with real orders, and every rejected upgrade on the record.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://tradepulseai.co.uk/">
 
 <link rel="preload" href="fonts/archivo-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/plex-mono-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preconnect" href="https://api.binance.com">
-<link rel="preconnect" href="https://bot.tradepulseai.co.uk">
-<link rel="stylesheet" href="css/style.css">
+<link rel="preconnect" href="https://api.kraken.com">
+<link rel="stylesheet" href="css/style.css?v=20261202">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%23080B0F'/><path d='M3 20 L9 20 L12 11 L16 25 L20 16 L23 20 L29 20' fill='none' stroke='%23FFB000' stroke-width='2.5' stroke-linejoin='round' stroke-linecap='round'/></svg>">
 </head>
 <body>
@@ -33,13 +32,14 @@
     </a>
 
     <div class="rail__price" aria-live="off">
-      <span class="rail__sym">BTCUSDT</span>
+      <span class="rail__sym">XBT/GBP</span>
       <span class="rail__last" id="railLast" data-tabular>—</span>
       <span class="rail__chg" id="railChg">—</span>
     </div>
 
     <nav class="rail__nav" aria-label="Sections">
       <a href="#chart">Live</a>
+      <a href="#score">Score</a>
       <a href="#execution">Execution</a>
       <a href="#stack">Stack</a>
       <a href="#loop">Loop</a>
@@ -70,11 +70,11 @@
       </h1>
 
       <p class="hero__lede">
-        A trend-following system that decides on its own schedule, sends its own
-        orders to an exchange, and writes down what came back. Every proposed
-        improvement gets pre-registered, measured out-of-sample, and usually
-        thrown away. Ten have been tested. Ten were rejected. It still runs
-        the boring strategy — that is the one the evidence supports.
+        A trend-following system that decides on its own schedule, keeps its own
+        book, and writes down every decision. Every proposed improvement gets
+        pre-registered, measured out-of-sample, and usually thrown away.
+        Twelve have been tested. Twelve were rejected. It still runs the
+        boring strategy — that is the one the evidence supports.
       </p>
 
       <div class="hero__cta">
@@ -83,9 +83,9 @@
       </div>
     </div>
 
-    <aside class="panel hero__panel" aria-label="Live state of the executing bot">
+    <aside class="panel hero__panel" aria-label="Live state of the bot">
       <div class="panel__bar">
-        <span class="panel__title">EXECUTING BOT · 4H</span>
+        <span class="panel__title">PAPER BOT · KRAKEN · 1D</span>
         <span class="panel__meta" id="stateAge">—</span>
       </div>
 
@@ -95,7 +95,7 @@
           <dd class="readout__pos" id="mPosition">—</dd>
         </div>
         <div class="readout__row">
-          <dt>Entry fill</dt>
+          <dt>Entry price</dt>
           <dd data-tabular id="mEntry">—</dd>
         </div>
         <div class="readout__row">
@@ -103,12 +103,12 @@
           <dd data-tabular id="mEquity">—</dd>
         </div>
         <div class="readout__row">
-          <dt>Fees not in equity <span class="unit">BNB</span></dt>
-          <dd data-tabular id="mFeesExt">—</dd>
+          <dt>Held when long</dt>
+          <dd data-tabular id="mExposure">—</dd>
         </div>
         <div class="readout__row">
-          <dt>Order on venue</dt>
-          <dd data-tabular id="mOrder">—</dd>
+          <dt>Closed trades</dt>
+          <dd data-tabular id="mTrades">—</dd>
         </div>
         <div class="readout__row">
           <dt>Killswitch</dt>
@@ -117,9 +117,10 @@
       </dl>
 
       <p class="panel__note">
-        Orders go to the Binance <strong>demo</strong> venue — real API, real
-        order ids, no real money. <span id="mPosNote">Equity is marked to the
-        live price, not to the last close.</span>
+        A <strong>paper</strong> book on Kraken's XBT/GBP daily candles: a
+        virtual £200, no orders sent, the 0.80% taker fee charged on every
+        trade. <span id="mPosNote">Equity is marked to the live price, not to
+        the last close.</span>
       </p>
     </aside>
   </div>
@@ -131,10 +132,10 @@
     <div>
       <h2 class="sec-h">The tape, live</h2>
       <p class="sec-sub">
-        Four-hour candles streaming from Binance — the same bars the executing
-        bot decides on. The two moving averages are its entire opinion of the
-        market: when the fast one crosses the slow one at a bar close, it sends
-        an order.
+        Daily candles streaming from Kraken — the same bars the bot decides
+        on. The two moving averages are its entire opinion of the market: when
+        the fast one crosses the slow one at a daily close, it changes its
+        position.
       </p>
     </div>
     <ul class="legend" aria-label="Chart legend">
@@ -147,14 +148,14 @@
 
   <figure class="chart-frame">
     <div class="chart-frame__bar">
-      <span class="chart-frame__label">BTCUSDT · 4H · binance</span>
+      <span class="chart-frame__label">XBT/GBP · 1D · kraken</span>
       <span class="chart-frame__label chart-frame__label--r" id="chartStatus">loading…</span>
     </div>
     <div id="chartHost" class="chart-host" role="img"
-         aria-label="Live four-hour candlestick chart of BTCUSDT with EMA 20 and EMA 100 overlays and markers where the bot filled orders on the venue."></div>
+         aria-label="Live daily candlestick chart of XBT/GBP with EMA 20 and EMA 100 overlays and markers where the bot changed its position."></div>
     <figcaption class="chart-cap" id="chartCap">
-      Markers are placed from the venue fill log — the price the exchange
-      actually gave the bot, not the price it hoped for.
+      Markers are placed from the bot's own book, on the bar whose close
+      changed its position.
     </figcaption>
   </figure>
 </section>
@@ -166,6 +167,90 @@
   <div class="tape__edge tape__edge--r" aria-hidden="true"></div>
 </section>
 
+<!-- ══ SCORE ══ -->
+<section class="sec" id="score">
+  <header class="sec-head reveal">
+    <p class="eyebrow">01 — THE SCORE SO FAR</p>
+    <h2 class="sec-h sec-h--big">Against simply<br>holding bitcoin</h2>
+    <p class="sec-sub sec-sub--wide">
+      The honest benchmark for a bitcoin bot is doing nothing: buy on day one
+      and hold. Both lines below start on the same daily close with the same
+      £200. The bot's line pays its fees; the other one is the raw price.
+    </p>
+  </header>
+
+  <div class="score reveal">
+    <div class="score__box score__box--hot">
+      <span class="slip__k">The bot</span>
+      <span class="slip__v" id="scBot">—</span>
+      <span class="slip__n" id="scBotNote">since the paper book opened</span>
+    </div>
+    <div class="score__box">
+      <span class="slip__k">Holding bitcoin</span>
+      <span class="slip__v" id="scHold">—</span>
+      <span class="slip__n" id="scHoldNote">same start, never selling</span>
+    </div>
+    <div class="score__box">
+      <span class="slip__k">Deepest fall from a peak</span>
+      <span class="slip__v" id="scDd">—</span>
+      <span class="slip__n" id="scDdNote">bot, against holding</span>
+    </div>
+    <div class="score__box">
+      <span class="slip__k">Days in the market</span>
+      <span class="slip__v" id="scDays">—</span>
+      <span class="slip__n" id="scDaysNote">the rest it sat in cash</span>
+    </div>
+  </div>
+
+  <figure class="chart-frame reveal">
+    <div class="chart-frame__bar">
+      <span class="chart-frame__label">bot vs holding · % since start</span>
+      <span class="chart-frame__label chart-frame__label--r" id="scoreStatus">loading…</span>
+    </div>
+    <div id="scoreHost" class="chart-host chart-host--short" role="img"
+         aria-label="Line chart of the bot's equity against holding bitcoin, both as percent change since the paper book opened."></div>
+    <figcaption class="chart-cap">
+      <span class="key"><i class="swatch swatch--ema20"></i>bot</span>
+      <span class="key"><i class="swatch swatch--ema100"></i>holding bitcoin</span>
+      One trade is not a track record. The strategy closes fewer than two
+      trades a year, so this chart needs years, not weeks, before it proves
+      anything — which is why real money waits for the conditions below.
+    </figcaption>
+  </figure>
+
+  <div class="road reveal">
+    <h3 class="road__h">The road to real money</h3>
+    <p class="road__sub">
+      A small real-money pilot starts on the first evaluation day when all four
+      hold at once. They were written down on 30 October 2026, before the paper
+      book had a single day of data, and they are checked every 28 days.
+    </p>
+    <ol class="road__list">
+      <li class="road__item" data-state="met">
+        <span class="road__tag">met</span>
+        <div><h4>28 days of paper trading without a single function error</h4>
+        <p>Read from the function's own metrics, not from memory.</p></div>
+      </li>
+      <li class="road__item" data-state="met">
+        <span class="road__tag">met</span>
+        <div><h4>The live book reproduces the backtest exactly</h4>
+        <p>Every daily decision is replayed: same signal, same price, same book to the penny.</p></div>
+      </li>
+      <li class="road__item" id="roadEquity" data-state="wait">
+        <span class="road__tag" id="roadEquityTag">—</span>
+        <div><h4>Paper equity above its starting £200</h4>
+        <p id="roadEquityNote">A comfort condition, not proof of an edge: it keeps the pilot from starting at a bad moment.</p></div>
+      </li>
+      <li class="road__item" data-state="wait">
+        <span class="road__tag">waits</span>
+        <div><h4>A verified, funded account and a key that cannot withdraw</h4>
+        <p>The account and the key exist and were tested with real minimum-size orders. Funding waits for the first three.</p></div>
+      </li>
+    </ol>
+    <p class="road__foot">Last evaluation 2 December 2026 · next 25 December 2026.</p>
+  </div>
+</section>
+
 <!-- ══ EXECUTION ══ -->
 <section class="sec" id="execution">
   <header class="sec-head reveal">
@@ -174,8 +259,9 @@
     <p class="sec-sub sec-sub--wide">
       A backtest assumes a price. A venue gives you one. The gap between them
       decides whether a strategy that works on paper survives contact with a
-      real order book, so the system measures it on every fill instead of
-      trusting the assumption.
+      real order book. From August to December 2026 a four-hour channel sent
+      its orders to the Binance demo venue to measure that gap; the channel is
+      closed now, and this is its record.
     </p>
   </header>
 
@@ -188,22 +274,47 @@
       </div>
       <div class="slip__arrow" aria-hidden="true">→</div>
       <div class="slip__box slip__box--hot">
-        <span class="slip__k">Measured on the venue</span>
+        <span class="slip__k">Measured on the demo venue</span>
         <span class="slip__v" id="slipActual">—</span>
         <span class="slip__n" id="slipRatio">from the durable fill log</span>
       </div>
     </div>
     <p class="slip__caveat">
-      <strong id="gateCount">—</strong> — the execution gate needs twenty
-      observed fills before this number means anything. One fill is an anecdote,
-      and the page says so rather than rounding it up into a conclusion.
+      <strong id="gateCount">—</strong> — the execution gate needed twenty
+      observed fills before this number meant anything, and the channel closed
+      before it got there. So it stays an observation, and the page says so
+      rather than rounding it up into a conclusion.
+    </p>
+  </div>
+
+  <div class="slip reveal">
+    <div class="slip__pair">
+      <div class="slip__box">
+        <span class="slip__k">Kraken taker fee</span>
+        <span class="slip__v">0.80%</span>
+        <span class="slip__n">per side, what a market order pays</span>
+      </div>
+      <div class="slip__arrow" aria-hidden="true">→</div>
+      <div class="slip__box slip__box--hot">
+        <span class="slip__k">Measured with post-only orders</span>
+        <span class="slip__v">0.536%</span>
+        <span class="slip__n">per side, 20 real orders, 85% filled as maker</span>
+      </div>
+    </div>
+    <p class="slip__caveat">
+      <strong>The measurement moved to where the money will be.</strong> On
+      Kraken the executor passed nine of nine checks with real minimum-size
+      orders in November 2026, including an emergency stop resting on the
+      exchange. Posting a limit order first and falling back to the market
+      after fifteen minutes cut the cost of a trade by a third. The paper
+      book still charges itself the full 0.80% until the pilot confirms it.
     </p>
   </div>
 
   <ul class="tiles tiles--three">
     <li class="tile reveal">
       <span class="tile__l">Durable fill log</span>
-      <p>Every order the venue accepts is written append-only with its id, the
+      <p>Every order a venue accepts is written append-only with its id, the
       requested quantity, the price that came back and the fee actually charged.
       Nothing is reconstructed after the fact.</p>
     </li>
@@ -221,7 +332,7 @@
 
   <div class="table-wrap reveal" id="fillsWrap" hidden>
     <table class="ev ev--fills">
-      <caption class="sr-only">Orders filled on the Binance demo venue</caption>
+      <caption class="sr-only">Orders filled on the Binance demo venue between 2026-08-06 and 2026-10-22, the full record of the closed channel</caption>
       <thead>
         <tr>
           <th scope="col">Order id</th><th scope="col">When</th>
@@ -240,8 +351,8 @@
     <p class="eyebrow">03 — WHAT IT RUNS ON</p>
     <h2 class="sec-h sec-h--big">No servers, no babysitting</h2>
     <p class="sec-sub sec-sub--wide">
-      The whole system is three Lambda functions on a schedule, two read-only
-      endpoints, one DynamoDB table, and enough alarms that it tells me before
+      The whole system is one Lambda function on a schedule, one read-only
+      endpoint, one DynamoDB table, and enough alarms that it tells me before
       I notice. It is defined
       in Terraform end to end, so it can be destroyed and rebuilt from nothing.
     </p>
@@ -249,28 +360,32 @@
 
   <ul class="bots reveal">
     <li class="bot">
-      <span class="bot__tag bot__tag--hot">executes</span>
-      <h3>Venue bot · 4h</h3>
-      <p>Sends real orders to the Binance demo venue and records what came back.
-      This is the one in the panel at the top of the page.</p>
+      <span class="bot__tag bot__tag--hot">runs</span>
+      <h3>Paper bot · Kraken · 1d</h3>
+      <p>Decides once a day on Kraken's XBT/GBP candles and keeps a virtual
+      book: half the account in bitcoin when the trend is up, cash when it is
+      not. This is the one in the panel at the top of the page.</p>
     </li>
     <li class="bot">
-      <span class="bot__tag">simulates</span>
-      <h3>Paper bot · 1d</h3>
-      <p>Runs the same strategy as pure accounting, touching no exchange at all.
-      It answers "is the strategy right", uncontaminated by execution.</p>
+      <span class="bot__tag">built, not enabled</span>
+      <h3>Kraken executor</h3>
+      <p>Signs and sends real orders, keeps an emergency stop resting on the
+      exchange and reconciles the book against the account. Tested with real
+      minimum-size orders; it stays off until the paper book meets a start
+      condition written down in advance.</p>
     </li>
     <li class="bot">
-      <span class="bot__tag">measures</span>
-      <h3>Shadow bot · 1d</h3>
-      <p>Puts a token quantity in and straight back out each day. Not trading —
-      an instrument for measuring what the venue does to an order.</p>
+      <span class="bot__tag">closed</span>
+      <h3>Binance demo channels</h3>
+      <p>A four-hour executing bot, a daily paper bot and a daily probe ran
+      from July to December 2026. Their decisions and fills stay in the table
+      as a record; the functions are gone.</p>
     </li>
   </ul>
 
   <p class="bots__note reveal">
-    Splitting them is the whole trick: when the numbers disagree, the difference
-    is execution cost, and it is measured rather than argued about.
+    Paper first, executor second, money last: each step has to earn the next
+    one, and the condition for moving on is fixed before the data comes in.
   </p>
 
   <div class="arch reveal" aria-hidden="true">
@@ -297,33 +412,33 @@
       <g class="arch__nodes">
         <g class="node" transform="translate(40,50)">
           <rect width="140" height="48" rx="3"/>
-          <text x="14" y="20">EventBridge</text><text x="14" y="36" class="t2">3 schedules</text>
+          <text x="14" y="20">EventBridge</text><text x="14" y="36" class="t2">1 daily schedule</text>
         </g>
         <g class="node node--hot" transform="translate(320,50)">
           <rect width="180" height="48" rx="3"/>
-          <text x="14" y="20">λ paper-bot</text><text x="14" y="36" class="t2">decides at bar close</text>
+          <text x="14" y="20">λ paper-kraken</text><text x="14" y="36" class="t2">decides at bar close</text>
         </g>
         <g class="node" transform="translate(640,50)">
           <rect width="180" height="48" rx="3"/>
-          <text x="14" y="20">Binance demo</text><text x="14" y="36" class="t2">order + fill</text>
+          <text x="14" y="20">Kraken public API</text><text x="14" y="36" class="t2">closed daily candles</text>
         </g>
 
         <g class="node" transform="translate(40,170)">
           <rect width="140" height="48" rx="3"/>
-          <text x="14" y="20">SQS · DLQ</text><text x="14" y="36" class="t2">3 queues</text>
+          <text x="14" y="20">SQS · DLQ</text><text x="14" y="36" class="t2">1 queue</text>
         </g>
         <g class="node node--hot" transform="translate(320,170)">
           <rect width="180" height="66" rx="3"/>
-          <text x="14" y="22">DynamoDB</text><text x="14" y="38" class="t2">single table</text><text x="14" y="54" class="t2">append-only fills</text>
+          <text x="14" y="22">DynamoDB</text><text x="14" y="38" class="t2">single table</text><text x="14" y="54" class="t2">append-only decisions</text>
         </g>
         <g class="node" transform="translate(640,170)">
           <rect width="180" height="48" rx="3"/>
-          <text x="14" y="20">CloudWatch</text><text x="14" y="36" class="t2">10 alarms → SNS → me</text>
+          <text x="14" y="20">CloudWatch</text><text x="14" y="36" class="t2">4 alarms → SNS → me</text>
         </g>
 
         <g class="node" transform="translate(320,300)">
           <rect width="180" height="48" rx="3"/>
-          <text x="14" y="20">λ status</text><text x="14" y="36" class="t2">JSON + HTML</text>
+          <text x="14" y="20">λ status</text><text x="14" y="36" class="t2">read-only JSON</text>
         </g>
         <g class="node node--edge" transform="translate(640,300)">
           <rect width="180" height="48" rx="3"/>
@@ -335,30 +450,30 @@
 
   <ul class="tiles">
     <li class="tile reveal">
-      <span class="tile__n" data-count="5">0</span>
+      <span class="tile__n" data-count="2">0</span>
       <span class="tile__l">Lambda functions</span>
-      <p>Venue bot, paper bot, shadow bot, and two read-only status endpoints. Nothing else is running.</p>
+      <p>The paper bot and the read-only status endpoint behind this page. Nothing else is running.</p>
     </li>
     <li class="tile reveal">
-      <span class="tile__n" data-count="88">0</span>
+      <span class="tile__n" data-count="48">0</span>
       <span class="tile__l">Terraform resources</span>
       <p>Every queue, alarm, role and DNS record is code, across two independent
       roots. Remote state in S3.</p>
     </li>
     <li class="tile reveal">
-      <span class="tile__n" data-count="10">0</span>
+      <span class="tile__n" data-count="4">0</span>
       <span class="tile__l">CloudWatch alarms</span>
       <p>Errors, silence, dead letters and a kill-switch halt each page me by email. Silence is the one that matters.</p>
     </li>
     <li class="tile reveal">
       <span class="tile__n" data-count="1">0</span>
       <span class="tile__l">DynamoDB table</span>
-      <p>Single-table design. State, decisions and an append-only fill log share one key space.</p>
+      <p>Single-table design. State, decisions and the fill log of every channel, live or closed, share one key space.</p>
     </li>
     <li class="tile reveal">
-      <span class="tile__n" data-count="5">0</span>
+      <span class="tile__n" data-count="4">0</span>
       <span class="tile__l">CI workflows</span>
-      <p>Tests, secret scanning, and separate deploys for backend, infra and site.</p>
+      <p>Tests and secret scanning on every pull request, plus two manual deploys kept for the retired container stack.</p>
     </li>
     <li class="tile reveal tile--money">
       <span class="tile__n"><span class="tile__pre">$</span><span data-count="1.35" data-dec="2">0</span></span>
@@ -374,7 +489,7 @@
 <section class="sec sec--alt" id="loop">
   <header class="sec-head reveal">
     <p class="eyebrow">04 — HOW ONE DECISION HAPPENS</p>
-    <h2 class="sec-h sec-h--big">Seven steps,<br>every four hours</h2>
+    <h2 class="sec-h sec-h--big">Seven steps,<br>once a day</h2>
     <p class="sec-sub sec-sub--wide">
       This is a real sequence, and the order is the whole point: the bot never
       sees a price that has not finished forming.
@@ -385,7 +500,7 @@
     <li class="step reveal">
       <span class="step__n">01</span>
       <h3>The bar closes</h3>
-      <p>00:00, 04:00, 08:00 UTC and so on. EventBridge Scheduler fires the Lambda ten minutes after the close, not at the boundary — exchanges are late sometimes.</p>
+      <p>The daily candle closes at 00:00 UTC. EventBridge Scheduler fires the Lambda ten minutes after the close, not at the boundary — exchanges are late sometimes.</p>
     </li>
     <li class="step reveal">
       <span class="step__n">02</span>
@@ -395,7 +510,7 @@
     <li class="step reveal">
       <span class="step__n">03</span>
       <h3>EMA 20 against EMA 100</h3>
-      <p>Fast above slow means hold long; fast below means stand aside. That is the entire signal.</p>
+      <p>Fast above slow means hold bitcoin with half the account; fast below means stand aside in cash. That is the entire signal.</p>
     </li>
     <li class="step reveal">
       <span class="step__n">04</span>
@@ -405,7 +520,7 @@
     <li class="step reveal">
       <span class="step__n">05</span>
       <h3>Act, if anything changed</h3>
-      <p>An order goes to the Binance demo venue, and the fill comes back with a price and an order id. Both are written down.</p>
+      <p>The paper book trades at the close, charged the 0.80% taker fee and an assumed slippage. When the executor is enabled, the same step sends the order to Kraken and records the fill that comes back.</p>
     </li>
     <li class="step reveal">
       <span class="step__n">06</span>
@@ -424,7 +539,7 @@
 <section class="sec" id="evidence">
   <header class="sec-head reveal">
     <p class="eyebrow">05 — THE PART NOBODY PUTS ON A PORTFOLIO</p>
-    <h2 class="sec-h sec-h--big">Ten upgrades tested.<br>Ten rejected.</h2>
+    <h2 class="sec-h sec-h--big">Twelve upgrades tested.<br>Twelve rejected.</h2>
     <p class="sec-sub sec-sub--wide">
       Each of these was a good idea with real literature behind it. Each was
       pre-registered — the pass criteria written down before the result was
@@ -473,7 +588,7 @@
         <tr>
           <th scope="row">Maker-only orders</th>
           <td>Post limit orders and save the taker fee.</td>
-          <td>Worth nothing at this size and cadence — and the fee model understated short-side costs, which is its own lesson.</td>
+          <td>Worth nothing on Binance at this size and cadence — and the fee model understated short-side costs, which is its own lesson. On Kraken, where the taker fee is higher, the same question was measured again with real orders and post-only won; that is an execution change, not a strategy upgrade.</td>
         </tr>
         <tr>
           <th scope="row">Meta-labeler</th>
@@ -485,10 +600,20 @@
           <td>Give back less: exit on a retracement from the peak instead of waiting for the signal.</td>
           <td>The first candidate whose <em>premise</em> survived — winners really do peak about 40 points above where they exit — and it still died. The two horizons shared one usable band value where three were required, and the apparent improvement rested on a single trade.</td>
         </tr>
-        <tr class="ev__last">
+        <tr>
           <th scope="row">Hysteresis band</th>
           <td>Make the 4-hour signal wait for a clear margin before it flips, to stop paying for whipsaws.</td>
           <td>The premise held again — short-lived trades carry 40% of the losses — and again it died. At the fee the account actually pays, no band width beat the plain crossover in more than one layout of four: every whipsaw avoided was paid back by a later entry or exit.</td>
+        </tr>
+        <tr>
+          <th scope="row">Eight-coin basket</th>
+          <td>Run the same rule on eight large coins so no single market decides the result.</td>
+          <td>The drawdown got deeper, not shallower: the coins fall together exactly when diversification is needed.</td>
+        </tr>
+        <tr class="ev__last">
+          <th scope="row">Volatility-scaled sizing</th>
+          <td>Hold more when the market is calm and less when it is wild, inside a band so it rarely trades.</td>
+          <td>None of four variants beat simply holding half the account with a rebalancing band. Volatility does carry information, but harvesting it cost more in rebalances than it saved in drawdown.</td>
         </tr>
       </tbody>
     </table>
@@ -510,7 +635,7 @@
     </p>
     <div class="hero__cta">
       <a class="btn btn--primary" href="https://github.com/KrisRz/TradePulse.AI" rel="noopener">Read the source ↗</a>
-      <a class="btn" href="https://bot.tradepulseai.co.uk/" rel="noopener">Plain status page ↗</a>
+      <a class="btn" href="/api/state" rel="noopener">Raw status API ↗</a>
     </div>
   </div>
 </section>
@@ -526,7 +651,7 @@
 </footer>
 
 <script src="vendor/lightweight-charts.standalone.production.js" defer></script>
-<script src="js/chart.js" defer></script>
-<script src="js/main.js" defer></script>
+<script src="js/chart.js?v=20261202" defer></script>
+<script src="js/main.js?v=20261202" defer></script>
 </body>
 </html>

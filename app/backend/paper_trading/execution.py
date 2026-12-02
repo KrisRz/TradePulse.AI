@@ -5,7 +5,9 @@ computed a fill price from a slippage model and booked it in the same breath.
 That is fine for simulation, but it means the code that talks to an exchange
 does not exist yet, and the day real money arrives it would be brand-new,
 never-executed code. This module introduces the seam so that path can be built
-and exercised against Binance's test network long before it matters.
+and exercised long before it matters — first against Binance's demo network
+(the former 4h demo channel, archived at tag ``binance-final``), now by the
+Kraken executor.
 
 The abstraction is deliberately the one an exchange actually offers: you submit
 an order to BUY or to SELL, and you learn what you got. Everything about
@@ -52,7 +54,9 @@ class Order:
     qty: Optional[float] = None    # None = size not modelled (fraction of equity)
     # Stable name for *this* decision, so that sending the order twice cannot
     # open the position twice. A real executor derives the venue's client order
-    # id from it (``binance_demo.client_order_id``); simulation ignores it.
+    # id from it (as the former Binance demo executor did, and as
+    # ``KrakenExecutor.client_order_id`` does from its own key); simulation
+    # ignores it.
     # Defaults to the bar time, which is already what a decision belongs to — a
     # caller passes something else only where a trade is not bar-driven, such as
     # the kill switch flattening a position.
@@ -129,7 +133,7 @@ class SimulatedExecutor:
     which is what lets the golden-master replay be exact. It ignores
     ``Order.idempotency_key`` deliberately: nothing here can be sent twice, and
     a model that started reading the key could no longer reproduce the frozen
-    M5 book statement for statement.
+    golden-master book statement for statement.
     """
 
     def __init__(self, slippage: float = 0.0002) -> None:

@@ -4,15 +4,12 @@
 # kill switch. Rules: docs/KRAKEN_PILOT_PREREGISTRATION_2026-10-30.md; the map of
 # accounts and resources: KRAKEN.md.
 #
-# Its own Lambda, role, zip, schedule, DLQ and alarms, like the shadow and venue
-# channels. Shared read-only references only: the DynamoDB table (partition key
-# "XBTGBP_1d") and the SNS alert topic. No credentials: paper needs none.
-#
-# ⚠️ Its own zip for the same reason as the shadow's: reusing var.lambda_zip_path
-# would change the M5 bot's source hash and redeploy it.
+# Its own Lambda, role, zip, schedule, DLQ and alarms. Shared references only:
+# the DynamoDB table (partition key "XBTGBP_1d") and the SNS alert topic.
+# No credentials: paper needs none.
 
 variable "kraken_paper_lambda_zip_path" {
-  description = "Zip for the Kraken paper channel. MUST differ from lambda_zip_path."
+  description = "Zip for the Kraken paper channel (scripts/build_lambda_package.sh --kraken-paper)."
   type        = string
   default     = "../dist/kraken_paper_lambda.zip"
 }

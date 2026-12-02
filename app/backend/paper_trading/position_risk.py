@@ -11,7 +11,7 @@ Semantics mirror the backtest engine deliberately (backtest = live):
   when hit the target is forced flat and re-entry stays blocked until the
   strategy's own target returns to 0 — the engine's ``blocked_side`` rule.
   (Known, pre-registered divergence: the engine models intrabar stops on
-  ``low``; a live 4h channel only sees closes. Measured: 7 vs 2 events in
+  ``low``; a live channel only sees closes. Measured: 7 vs 2 events in
   7.5 years at the 10% threshold.)
 - Daily loss limit: equity vs the day's starting equity (UTC); when
   breached the position is flattened and NEW entries stay blocked until

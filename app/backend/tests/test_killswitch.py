@@ -269,3 +269,37 @@ def test_the_rearm_cli_refuses_a_channel_that_is_not_halted(tmp_path, capsys):
     main(["rearm", "--timeframe", "4h", "--state", str(state),
           "--confirm", "--note", "why not"])
     assert "not halted" in capsys.readouterr().out
+
+
+def test_the_cli_and_the_kraken_channel_keep_the_switch_under_one_key():
+    """``rearm`` must read the state the handler wrote. The value is also the
+    name inside every stored state item, so it is pinned, not just shared."""
+    from app.backend.paper_trading import killswitch, kraken_paper_handler
+
+    assert killswitch.KILLSWITCH_KEY == "killswitch"
+    assert kraken_paper_handler.KILLSWITCH_KEY is killswitch.KILLSWITCH_KEY
+
+
+def test_the_rearm_cli_clears_a_halt_the_kraken_channel_wrote(tmp_path, capsys):
+    import json
+
+    from app.backend.paper_trading import kraken_paper_handler
+    from app.backend.paper_trading.portfolio import PaperPortfolio
+    from app.backend.paper_trading.run import main
+
+    halted = KillSwitchState(start_equity=200.0, peak_equity=200.0, halted=True,
+                             halt_reason="T1_MAX_DD", halt_detail="test")
+    state = tmp_path / "s.json"
+    state.write_text(json.dumps({
+        "portfolio": PaperPortfolio(initial_capital=200.0).to_dict(),
+        "last_bar": "2026-11-01 00:00:00+00:00", "last_decision": None,
+        "extra": {kraken_paper_handler.KILLSWITCH_KEY: halted.as_dict()},
+    }))
+
+    main(["killswitch", "--state", str(state)])
+    assert json.loads(capsys.readouterr().out)["halted"] is True
+
+    main(["rearm", "--state", str(state), "--confirm", "--note", "checked the book"])
+    assert json.loads(capsys.readouterr().out)["command"] == "rearm"
+    saved = json.loads(state.read_text())
+    assert saved["extra"]["killswitch"]["halted"] is False

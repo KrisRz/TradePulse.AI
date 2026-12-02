@@ -52,15 +52,17 @@
 | 3 | ✅ 2026-11-14 **Executor Krakena** (R1–R13): klient API z podpisem i nonce, limity pary, idempotencja, stop awaryjny 20%, anuluj → handel → stop, uzgodnienie salda na starcie, fille do DynamoDB i eksportu HMRC | — | testy + T0 na żywym API w trybie `validate` |
 | 4 | ~~Wpłata testowa~~ ✅ 2026-11-14: **£10** (decyzja usera), saldo `ZGBP 10.0000` odczytane przez API. Możliwe 24 h „cooling off” przed pierwszym kupnem | **K** | saldo widoczne przez API |
 | 5 | ~~Test T1–T8 na prawdziwej giełdzie~~ ✅ 2026-11-14: **PASS 9/9**, strata £0,16; zlecenia uruchamiał K | **K** + weryfikacja przez API | `docs/KRAKEN_EXECUTOR_RESULTS_2026-11-14.md` |
-| 6 | Review Codexa (jedno przejście) + PR: ✅ 2026-11-15 **PR #66 otwarty**, checki zielone; Codex: 6 znalezisk → 6 prawdziwych, wszystkie naprawione z testem. Merge = decyzja K | **K** | PR zmergowany |
+| 6 | ~~Review Codexa (jedno przejście) + PR~~ ✅ 2026-11-15 **PR #66 zmergowany** (`8b2f1a2`); Codex: 6 znalezisk → 6 prawdziwych, wszystkie naprawione z testem | **K** | PR zmergowany |
 | 7 | ~~Kandydat post-only~~ ✅ 2026-11-15 **PRZYJĘTY** (maker 85%, 0,536% na stronę vs 0,80%) | — | `docs/POSTONLY_RESULTS_2026-11-15.md` |
 | 8 | ~~Kandydat #12: wielkość pozycji wg zmienności (RV20, RV60, DVOL) z pasmem~~ ❌ 2026-11-15 **ODRZUCONY 0/4**: żaden wariant nie spłyca DD wobec `w = 0,5` + pasmo 0,15; 3–10× więcej korekt | — | `docs/VOL_SIZING_RESULTS_2026-11-15.md` |
 | 9 | **Lambda pilota** (ten sam kod co paper + executor, osobny pk w DynamoDB, alarmy, dead-man, kill-switch konta 25%), wdrożona wyłączona | — | Terraform `-target`, przebieg na `validate` |
-| 10 | **Ocena P1–P4** co 28 dni: 2026-11-27, 2026-12-25, 2027-01-22… | — + **K** | raport oceny; gdy P1–P3 PASS → K dopłaca do ~£200 → start pilota |
+| 10 | **Ocena P1–P4** co 28 dni: ~~2026-11-27~~ (policzona 2026-12-02: P1 PASS, P2 PASS, **P3 FAIL** £194,32 < £200 → pilot nie startuje, `docs/PILOT_EVAL_2026-12-02.md`), 2026-12-25, 2027-01-22… | — + **K** | raport oceny; gdy P1–P3 PASS → K dopłaca do ~£200 → start pilota |
 | 11 | **Pilot**: bramki A, B, C co 28 dni; eksport HMRC | — | kapitał rośnie dopiero po bramce B (najwcześniej 2027-10-29) |
-| 12 | Wygaszenie Binance (lista w `BINANCE.md`) | — | 3 Lambdy i alarmy usunięte, M5 zarchiwizowane |
+| 12 | ~~Wygaszenie Binance~~ ✅ **2026-12-02 usunięte**: kanał 4h, shadow i bot 1d (M5); 58 zasobów AWS, kod, SSM, sekrety GitHuba; strona pokazuje Kraken. Wykonanie i znaleziska: [`BINANCE_REMOVAL.md`](BINANCE_REMOVAL.md), raport: `docs/BINANCE_CLOSING_REPORT_2026-12-02.md`. ⬜ zostaje: **K** kasuje klucz demo w panelu Binance | — + **K** | sprawdzone poza Terraformem; PR zmergowany |
 | 13 | Provider AWS 6.x → runtime `python3.14` | — | `plan -target` bez nieoczekiwanych zmian |
 | 14 | Archiwum barów Krakena (przed ~2027-09) | — | bramka A czyta z archiwum |
+| 15 | **CARF — samocertyfikacja podatkowa na Krakenie, termin 2026-12-31** (rezydencja podatkowa + NI/UTR; giełdy muszą ją zebrać od dotychczasowych klientów). Sprawdzić w panelu Krakena, czy nic nie czeka | **K** | K. potwierdza: złożone albo nic nie czeka |
+| 16 | **tGBP — odsetki od gotówki (do 2% APY)**: decyzja K. 2026-12-02 „nie teraz”. Wrócić, gdy kapitał urośnie (po bramce B albo przy dopłacie): najpierw pomiar kosztu zamiany GBP↔tGBP, ryzyka emitenta (BCP Technologies, bez FSCS) i skutku dla HMRC | — + **K** | notatka z pomiarem i decyzja K. |
 
 Kolejność 7 i 8 może się zamienić z 9–10, jeśli P3 przejdzie wcześniej: pilot nie
 czeka na ulepszenia. Ulepszenie przyjęte po starcie papieru wchodzi osobną
@@ -129,7 +131,14 @@ pre-rejestracją (nowy zegar albo nie — decyzja wtedy, z liczbami).
   i 2–6 korekt rocznie zamiast 0,6. DVOL gorszy od RV60 i od punktu odniesienia.
 - Rejestr: **12 zmierzonych, 12 odrzuconych.** → `docs/VOL_SIZING_RESULTS_2026-11-15.md`.
 
-**Następna: 9 — Lambda pilota (wdrożona wyłączona, z post-only osobnym commitem). Pozycja 6 (review Codexa + PR) — gdy user poprosi. Ocena P1–P4: 2026-11-27.**
+**Następna: 14 — archiwum barów Krakena z oficjalnych CSV (tanie od 2026-12-02), potem kandydat #13 (4h przy koszcie post-only) i test placebo dla bramki B, potem 9 — Lambda pilota (wdrożona wyłączona, z post-only osobnym commitem, nową paczką i domyślnymi `hmrc_export`; bez terminu, dopóki P3 nie przejdzie). Ocena P1–P4: 2026-12-25. K: pozycja 15 (CARF) do 2026-12-31 i klucz demo Binance.**
+
+**2026-11-17 — dlaczego 12 przed 9:** demo API Binance odpowiada `502` (trzy alarmy
+`tradepulse-venue-4h-errors` o 08:11, 12:11, 16:11 UTC), paper Kraken działa od
+2026-10-30 (22 wywołania, 0 błędów), obie księgi Binance są FLAT. Bot 1d (M5) też
+odchodzi: 19/19 wspólnych dni z identyczną pozycją jak paper Kraken, a bramka B
+pilota liczy się od startu Krakena. Jedyna strata nieodwracalna: ciągłość zegara M5
+(zapis zostaje w DynamoDB). Do sesji 18 XI nic w AWS nie zostało zmienione.
 
 ---
 
@@ -232,6 +241,70 @@ podejściu musi pobić `w = 0,5` z pasmem, nie samą strategię.
 ---
 
 ---
+
+## 📊 STAN BOTA 2026-12-02 (ocena P1–P4, tylko odczyt; dzień 34 papieru Kraken)
+
+Pełny raport: `docs/PILOT_EVAL_2026-12-02.md`.
+
+| Kanał | Bot | B&H z kosztami | maxDD bot / B&H | Stan |
+|---|---|---|---|---|
+| Kraken 1d paper, £200 | **−2,84%** (£194,32), 1 RT | −22,52% | −3,76% / −24,64% | FLAT od 11.11 |
+| 1d M5, $10k | **−4,20%** ($9 579,99), 1 RT | — | — | FLAT od 11.11 |
+| 4h demo, $200 | **+12,74%** ($225,48), 5 RT | — | — | FLAT |
+
+- **P1 PASS, P2 PASS, P3 FAIL** (brakuje £5,68). Pilot nie startuje.
+- BTC na Krakenie: £58 129 (start papieru) → £45 784 (01.12). EMA20 jest 11,6% pod
+  EMA100; w historii przerwy tak głębokie trwały medianę 111 dni (n = 9), obecna 21.
+- Zdrowie: 14/14 alarmów OK, 4/4 harmonogramy ENABLED, Kraken 37 wywołań / 0 błędów.
+- Awaria demo API Binance z 17.11 trwała jeden dzień (3 błędy na 203 wywołania).
+- Strona (prośba K. 2026-12-02): nowa sekcja „Score” — bot wobec trzymania BTC (liczby i wykres
+  z `/api/state` → `history`) i cztery warunki startu pilota. ⚠️ Daty ocen i statusy P1, P2, P4
+  są wpisane w `web/index.html` → poprawiać po każdej ocenie P1–P4 (P3 liczy się samo).
+  Sprawdzone w przeglądarce na 1496 px i 500 px; 390 px nie dało się zmierzyć na tej maszynie.
+- Codex: 1 znalezisko → 1 prawdziwe (archiwum filli czytane z limitem 20; naprawione z testem), 0 odrzuconych.
+- Binance usunięty tego samego dnia (pozycja 12). Produkcja po zmianie: 2 Lambdy
+  (`tradepulse-paper-kraken`, `tradepulse-site-status`), 1 harmonogram, 4 alarmy OK,
+  48 zasobów Terraforma w dwóch rootach. Bloki niżej o hashach M5, blokadzie
+  `ignore_changes` i kanałach 4h/shadow to od dziś **historia**.
+
+**Przegląd rynku i nowych metod 2026-12-02** (kwerenda w sieci; źródła otwarte, kluczowe
+sprawdzone drugi raz u źródła):
+
+- **Rynek:** BTC 50% pod szczytem z 2 lat w GBP (£92 360 → £45 784), 14% pod średnią
+  200 dni; DVOL 48 (miesiąc temu 39, szczyt 58 z 21.11), RV20 43%. Prasa: listopad
+  −23% (najgorszy miesiąc od 06.2022), rekordowy odpływ z ETF-ów spot $6,2 mld,
+  włamanie na Binance 29–30.10 (~$6,3 mld).
+- **Nowe reguły wejścia/wyjścia: nic.** Żadna praca 2025–2026 nie pokazuje reguły
+  z dowodem OOS, która przeżyje 0,5–0,8% opłaty. Replikacja czynnika CTREND
+  (arXiv 2611.01951): Sharpe 2,08 → 0,01 po poprawieniu timingu. On-chain i opcje:
+  bez wiarygodnego OOS. Złoto obok BTC: w 2022 spadało razem, DD nie spada.
+- **Korekta wcześniejszego ustalenia:** gotówka w UK MOŻE zarabiać na Krakenie —
+  tGBP (stablecoin, emitent BCP Technologies) do 2% APY, z Kraken+ do 4%
+  (support.kraken.com, aktualizacja 2026-11-10). Zwykłe GBP dalej 0%. Bez FSCS,
+  „high-risk investment”; koszt zamiany GBP↔tGBP niepotwierdzony; każda zamiana to
+  zdarzenie dla HMRC. Przy £200 to ~£3 rocznie → nie teraz; wraca przy większym kapitale.
+- **Opłaty:** bez zmian (0,40/0,80), Kraken+ nie obejmuje API/Pro, próg $2 500 obrotu
+  poza zasięgiem. Do sprawdzenia w `TradeVolume`: czy XBT/GBP ma zniżkę 0,02 pp.
+- **API Krakena:** bot już czyta opłaty z `TradeVolume` (`AssetPairs.fees` puste od
+  08.09). Stop atomowy przez `close[ordertype]` istnieje, ale tworzy osobny stop na
+  każdy częściowy fill → zostajemy przy anuluj → handel → stop.
+  `CancelAllOrdersAfter` dalej zakazany (kasuje stop).
+- **Pozycja 14 staje się tania:** Kraken publikuje oficjalne CSV OHLCVT z sumami
+  SHA-256 (`Kraken_OHLCVT_Full.zip.part00–04`, kwartalne `…2026Q3.zip`); `XBTGBP_1440.csv`
+  jest w archiwum.
+- **Walidacja:** `arch` 9.0 (SPA/StepM, bootstrap stacjonarny, licencja permisywna)
+  i `skfolio` (CombinatorialPurgedCV). Valeyre (arXiv 2504.10914): na jednym rynku
+  wariantów reguły trendowej nie da się statystycznie rozróżnić → dalsze strojenie
+  reguły nie ma sensu, dowód trzeba pulować albo testować wobec placebo.
+- **K, do sprawdzenia przed 31.12.2026:** CARF — giełdy muszą zebrać od dotychczasowych
+  klientów samocertyfikację (rezydencja podatkowa + NI/UTR). Sprawdzić w panelu Krakena,
+  czy nic nie czeka.
+
+**Kandydaci (kolejność):** #13 — 4h na Krakenie przy zmierzonym koszcie post-only
+(bez zmian, następny). Nowy, nie handlowy: **test placebo dla bramki B** — rozkład
+wyniku przy losowych datach wejść o tej samej ekspozycji (bootstrap blokowy) + SPA na
+rejestrze 12 odrzuconych; odpowiada, ile miesięcy pilota potrzeba, żeby wynik cokolwiek
+znaczył. Projekt z regułą przed liczbami.
 
 ## 📊 STAN BOTA 2026-11-15 (analiza na koniec sesji; dzień 17 papieru Kraken)
 
