@@ -150,3 +150,25 @@ def test_handler_serves_the_live_channel_and_the_closed_one_separately(monkeypat
     assert body["archive"]["closed_trades"] == 5
     assert body["archive"]["gate"] == {"collected": 1, "required": 20}
     assert body["archive"]["fills"][0]["order_id"] == "75886761021"
+
+
+def test_archive_reads_every_page_of_the_fill_log():
+    """The page summarises the whole closed record, so no page may be dropped."""
+
+    class PagedTable:
+        def __init__(self):
+            self.calls = []
+
+        def query(self, **kwargs):
+            self.calls.append(dict(kwargs))
+            if "ExclusiveStartKey" not in kwargs:
+                return {"Items": [{"order_id": str(i)} for i in range(20)],
+                        "LastEvaluatedKey": {"pk": "x", "sk": "y"}}
+            return {"Items": [{"order_id": str(i)} for i in range(20, 25)]}
+
+    table = PagedTable()
+    fills = venue_status._archive_fills(table)
+
+    assert [f["order_id"] for f in fills] == [str(i) for i in range(25)]
+    assert len(table.calls) == 2
+    assert all("Limit" not in call for call in table.calls)

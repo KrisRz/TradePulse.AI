@@ -60,13 +60,27 @@ def _state(table, pk: str) -> dict:
     return _plain(item)
 
 
-def _query(table, pk: str, prefix: str, limit: int, newest_first: bool = True) -> list:
-    res = table.query(
-        KeyConditionExpression=Key("pk").eq(pk) & Key("sk").begins_with(prefix),
-        ScanIndexForward=not newest_first,
-        Limit=limit,
-    )
-    return [_plain(i) for i in res.get("Items", [])]
+def _query(table, pk: str, prefix: str, limit: int | None, newest_first: bool = True) -> list:
+    """Rows under ``pk`` whose sort key starts with ``prefix``.
+
+    ``limit=None`` reads every page: used for the closed channel's fill log,
+    which the page summarises as a whole and so must not be silently truncated.
+    """
+    kwargs = {
+        "KeyConditionExpression": Key("pk").eq(pk) & Key("sk").begins_with(prefix),
+        "ScanIndexForward": not newest_first,
+    }
+    if limit is not None:
+        kwargs["Limit"] = limit
+    items: list = []
+    while True:
+        res = table.query(**kwargs)
+        items.extend(res.get("Items", []))
+        last = res.get("LastEvaluatedKey")
+        if limit is not None or not last:
+            break
+        kwargs["ExclusiveStartKey"] = last
+    return [_plain(i) for i in items]
 
 
 def _bot(item: dict) -> dict:
@@ -145,7 +159,7 @@ def _decisions(table) -> list:
 
 
 def _archive_fills(table) -> list:
-    rows = _query(table, ARCHIVE_VENUE_PK, "fill#", 20)
+    rows = _query(table, ARCHIVE_VENUE_PK, "fill#", None)
     out = []
     for f in rows:
         out.append({
