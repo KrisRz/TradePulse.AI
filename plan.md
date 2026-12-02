@@ -52,13 +52,13 @@
 | 3 | ✅ 2026-11-14 **Executor Krakena** (R1–R13): klient API z podpisem i nonce, limity pary, idempotencja, stop awaryjny 20%, anuluj → handel → stop, uzgodnienie salda na starcie, fille do DynamoDB i eksportu HMRC | — | testy + T0 na żywym API w trybie `validate` |
 | 4 | ~~Wpłata testowa~~ ✅ 2026-11-14: **£10** (decyzja usera), saldo `ZGBP 10.0000` odczytane przez API. Możliwe 24 h „cooling off” przed pierwszym kupnem | **K** | saldo widoczne przez API |
 | 5 | ~~Test T1–T8 na prawdziwej giełdzie~~ ✅ 2026-11-14: **PASS 9/9**, strata £0,16; zlecenia uruchamiał K | **K** + weryfikacja przez API | `docs/KRAKEN_EXECUTOR_RESULTS_2026-11-14.md` |
-| 6 | Review Codexa (jedno przejście) + PR: ✅ 2026-11-15 **PR #66 otwarty**, checki zielone; Codex: 6 znalezisk → 6 prawdziwych, wszystkie naprawione z testem. Merge = decyzja K | **K** | PR zmergowany |
+| 6 | ~~Review Codexa (jedno przejście) + PR~~ ✅ 2026-11-15 **PR #66 zmergowany** (`8b2f1a2`); Codex: 6 znalezisk → 6 prawdziwych, wszystkie naprawione z testem | **K** | PR zmergowany |
 | 7 | ~~Kandydat post-only~~ ✅ 2026-11-15 **PRZYJĘTY** (maker 85%, 0,536% na stronę vs 0,80%) | — | `docs/POSTONLY_RESULTS_2026-11-15.md` |
 | 8 | ~~Kandydat #12: wielkość pozycji wg zmienności (RV20, RV60, DVOL) z pasmem~~ ❌ 2026-11-15 **ODRZUCONY 0/4**: żaden wariant nie spłyca DD wobec `w = 0,5` + pasmo 0,15; 3–10× więcej korekt | — | `docs/VOL_SIZING_RESULTS_2026-11-15.md` |
 | 9 | **Lambda pilota** (ten sam kod co paper + executor, osobny pk w DynamoDB, alarmy, dead-man, kill-switch konta 25%), wdrożona wyłączona | — | Terraform `-target`, przebieg na `validate` |
-| 10 | **Ocena P1–P4** co 28 dni: 2026-11-27, 2026-12-25, 2027-01-22… | — + **K** | raport oceny; gdy P1–P3 PASS → K dopłaca do ~£200 → start pilota |
+| 10 | **Ocena P1–P4** co 28 dni: ~~2026-11-27~~ (policzona 2026-12-02: P1 PASS, P2 PASS, **P3 FAIL** £194,32 < £200 → pilot nie startuje, `docs/PILOT_EVAL_2026-12-02.md`), 2026-12-25, 2027-01-22… | — + **K** | raport oceny; gdy P1–P3 PASS → K dopłaca do ~£200 → start pilota |
 | 11 | **Pilot**: bramki A, B, C co 28 dni; eksport HMRC | — | kapitał rośnie dopiero po bramce B (najwcześniej 2027-10-29) |
-| 12 | Wygaszenie Binance (lista w `BINANCE.md`) | — | 3 Lambdy i alarmy usunięte, M5 zarchiwizowane |
+| 12 | **Wygaszenie Binance** (decyzja K. 2026-11-17, przed pozycją 9; sesja 2026-11-18 się nie odbyła, 2026-12-02 demo API znów działa → K. potwierdza, czy dalej usuwamy): kanał 4h, shadow **i bot 1d (M5)**; etapy 0–6 w [`BINANCE_REMOVAL.md`](BINANCE_REMOVAL.md) | — + **K** (zgoda na apply, klucz demo) | raport zamknięcia, 4 Lambdy i 10 alarmów usunięte, strona pokazuje Kraken, PR zmergowany |
 | 13 | Provider AWS 6.x → runtime `python3.14` | — | `plan -target` bez nieoczekiwanych zmian |
 | 14 | Archiwum barów Krakena (przed ~2027-09) | — | bramka A czyta z archiwum |
 
@@ -129,7 +129,14 @@ pre-rejestracją (nowy zegar albo nie — decyzja wtedy, z liczbami).
   i 2–6 korekt rocznie zamiast 0,6. DVOL gorszy od RV60 i od punktu odniesienia.
 - Rejestr: **12 zmierzonych, 12 odrzuconych.** → `docs/VOL_SIZING_RESULTS_2026-11-15.md`.
 
-**Następna: 9 — Lambda pilota (wdrożona wyłączona, z post-only osobnym commitem). Pozycja 6 (review Codexa + PR) — gdy user poprosi. Ocena P1–P4: 2026-11-27.**
+**Następna: 12 — wygaszenie Binance według [`BINANCE_REMOVAL.md`](BINANCE_REMOVAL.md), po potwierdzeniu K. (2026-12-02: nic w AWS nie zmienione). Potem kandydat #13, potem 9 — Lambda pilota (wdrożona wyłączona, z post-only osobnym commitem; bez terminu, dopóki P3 nie przejdzie). Ocena P1–P4: 2026-12-25.**
+
+**2026-11-17 — dlaczego 12 przed 9:** demo API Binance odpowiada `502` (trzy alarmy
+`tradepulse-venue-4h-errors` o 08:11, 12:11, 16:11 UTC), paper Kraken działa od
+2026-10-30 (22 wywołania, 0 błędów), obie księgi Binance są FLAT. Bot 1d (M5) też
+odchodzi: 19/19 wspólnych dni z identyczną pozycją jak paper Kraken, a bramka B
+pilota liczy się od startu Krakena. Jedyna strata nieodwracalna: ciągłość zegara M5
+(zapis zostaje w DynamoDB). Do sesji 18 XI nic w AWS nie zostało zmienione.
 
 ---
 
@@ -232,6 +239,23 @@ podejściu musi pobić `w = 0,5` z pasmem, nie samą strategię.
 ---
 
 ---
+
+## 📊 STAN BOTA 2026-12-02 (ocena P1–P4, tylko odczyt; dzień 34 papieru Kraken)
+
+Pełny raport: `docs/PILOT_EVAL_2026-12-02.md`.
+
+| Kanał | Bot | B&H z kosztami | maxDD bot / B&H | Stan |
+|---|---|---|---|---|
+| Kraken 1d paper, £200 | **−2,84%** (£194,32), 1 RT | −22,52% | −3,76% / −24,64% | FLAT od 11.11 |
+| 1d M5, $10k | **−4,20%** ($9 579,99), 1 RT | — | — | FLAT od 11.11 |
+| 4h demo, $200 | **+12,74%** ($225,48), 5 RT | — | — | FLAT |
+
+- **P1 PASS, P2 PASS, P3 FAIL** (brakuje £5,68). Pilot nie startuje.
+- BTC na Krakenie: £58 129 (start papieru) → £45 784 (01.12). EMA20 jest 11,6% pod
+  EMA100; w historii przerwy tak głębokie trwały medianę 111 dni (n = 9), obecna 21.
+- Zdrowie: 14/14 alarmów OK, 4/4 harmonogramy ENABLED, Kraken 37 wywołań / 0 błędów.
+- Awaria demo API Binance z 17.11 trwała jeden dzień (3 błędy na 203 wywołania).
+- Sesja usuwania Binance z 18.11 się nie odbyła; nic w AWS nie zmienione.
 
 ## 📊 STAN BOTA 2026-11-15 (analiza na koniec sesji; dzień 17 papieru Kraken)
 
