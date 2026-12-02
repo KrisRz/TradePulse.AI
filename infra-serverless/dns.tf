@@ -5,21 +5,6 @@
 # front of the 1d paper bot's status Lambda); it went away with the Binance
 # channels (docs/BINANCE_CLOSING_REPORT_2026-12-02.md).
 
-provider "aws" {
-  # Kept only so Terraform can destroy the bot certificate that used it;
-  # remove once that resource is gone from state.
-  alias  = "us_east_1"
-  region = "us-east-1"
-
-  default_tags {
-    tags = {
-      Project   = "tradepulse"
-      Stack     = "serverless-paper-bot"
-      ManagedBy = "terraform"
-    }
-  }
-}
-
 variable "domain_name" {
   type    = string
   default = "tradepulseai.co.uk"
